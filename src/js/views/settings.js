@@ -187,7 +187,7 @@ export function settingsView() {
       toggle('autoplayNext', true, 'Reproducir el siguiente episodio automáticamente'),
       toggle('autoSkipIntro', false, 'Saltar intros automáticamente', 'Requiere que el servidor tenga detectadas las intros.'),
     ),
-    window.LumenTV ? null : h('section', { class: 'settings-group' },
+    window.LumenTV || document.documentElement.classList.contains('webos') ? null : h('section', { class: 'settings-group' },
       h('h2', null, 'Tele y mando'),
       tvModeSetting()),
     h('section', { class: 'settings-group' },

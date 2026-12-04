@@ -12,7 +12,9 @@
     "publicar": "node scripts/build-installer.js && node scripts/publicar.js",
     "instalador": "node scripts/build-installer.js",
     "release": "node scripts/build-installer.js && bash android/build.sh && node scripts/release.js",
-    "web": "node scripts/build-web.js"
+    "web": "node scripts/build-web.js",
+    "webos": "node scripts/build-webos.js",
+    "webos3": "node scripts/build-webos.js --legacy"
   },
   "license": "MIT",
   "type": "commonjs",
@@ -24,8 +26,17 @@
     "mediabunny": "1.64.0"
   },
   "devDependencies": {
+    "@swc/core": "^1.16.22",
+    "abortcontroller-polyfill": "^1.7.8",
+    "acorn": "^8.19.0",
+    "autoprefixer": "^10.7.1",
+    "core-js": "^3.51.0",
     "electron": "^45.0.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "intersection-observer": "^0.12.2",
+    "postcss": "^8.5.34",
+    "whatwg-fetch": "^3.6.20"
   },
   "build": {
     "appId": "app.lumen.jellyfin",

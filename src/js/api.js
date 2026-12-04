@@ -5,7 +5,8 @@ import { BUILD } from './build-info.js';
 const CLIENT = 'Lumen';
 // The app's real version, so Jellyfin's dashboard shows which Lumen each device runs.
 const VERSION = window.lumenHost?.version || window.LumenTV?.appVersion?.() || BUILD.version || 'dev';
-const DEVICE = window.lumenHost ? 'Windows PC' : window.LumenTV ? 'Android TV' : 'Navegador';
+const WEBOS = !!window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent);
+const DEVICE = window.lumenHost ? 'Windows PC' : window.LumenTV ? 'Android TV' : WEBOS ? 'LG webOS' : 'Navegador';
 
 export const LIST_FIELDS = 'PrimaryImageAspectRatio,Overview,Genres';
 const CACHE_MS = 2 * 60 * 1000;

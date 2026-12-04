@@ -1,0 +1,46 @@
+/* Added after app.css in the build for old webOS TVs (scripts/legacy/css.js), in px of the 1280-wide
+   page like app.css (they are scaled to 1920 with it): the layouts that
+   can't be turned from grid into flexbox automatically, and lighter effects for a 2017 TV. */
+
+/* Ficha: data on two columns (dt | dd) */
+.facts dt { width: 120px; margin-bottom: 4px; }
+.facts dd { width: calc(100% - 138px); margin-left: 18px; margin-bottom: 4px; }
+
+/* Identificar: name | year | id | button on one line */
+.id-form { flex-wrap: nowrap; align-items: center; }
+.id-form > * { margin-right: 10px; }
+.id-form > :last-child { margin-right: 0; }
+.id-form > .field { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; }
+.id-form > .field:nth-child(2) { -webkit-flex: 0 0 96px; flex: 0 0 96px; }
+
+/* Panel: bars (name | bar | value) */
+.wv-bar-row { flex-wrap: nowrap; align-items: center; }
+.wv-bar-row > :first-child { width: 120px; flex: none; }
+.wv-bar-row > .wv-bar-track { -webkit-flex: 1 1 0; flex: 1 1 0; margin: 0 12px; }
+
+/* Peticiones: the row gap of its grid */
+.req-grid > * { margin-bottom: 28px; }
+
+/* A season that isn't on the server takes two columns in the episode row. */
+.episodes > .missing-season { -webkit-flex: 0 0 634px; flex: 0 0 634px; width: 634px; }
+/* Its card-art keeps the 16:9 box with height 0 + padding: the count goes on top of it. */
+.episode-missing .card-art > * { position: absolute; top: 50%; left: 0; right: 0; margin-top: -16px; text-align: center; }
+
+/* Aspect-ratio boxes made with padding: what's inside fills them. */
+.wv-poster, .img-choice-art { position: relative; }
+.wv-poster > *, .img-choice-art > img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+/* Scrolling rows: the old flexbox ignores the padding at the end of a scrolled row. */
+.row-track::after, .episodes::after { content: ""; -webkit-flex: 0 0 52px; flex: 0 0 52px; height: 1px; }
+
+/* A 2017 TV: no blur and no soft drop shadows (each one is drawn again on every frame). */
+.tv .logo-svg, .tv .detail-logo, .tv .star-shape, .tv .mpv-bg { -webkit-filter: none; filter: none; }
+.tv .glass-card { background: rgb(28, 28, 32); }
+.tv .toast { background: rgb(40, 40, 46); }
+.tv .hero-shade, .tv .detail-shade { will-change: auto; }
+.tv .page, .tv .fade-in, .tv .glass-card { -webkit-animation: none; animation: none; }
+
+/* webOS doesn't scroll the page itself: the content area scrolls instead (shims.js sends the app's
+   window scrolling to it). The bar and the player stay fixed above it. */
+#view { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow-x: hidden; overflow-y: auto; }
+#view::-webkit-scrollbar { display: none; width: 0; }

@@ -1,7 +1,7 @@
 # Lumen
 
 Cliente ligero y bonito para [Jellyfin](https://jellyfin.org), con estética tipo Apple TV / Infuse.
-Funciona en **Windows**, **Android TV / Google TV** y en el **navegador**.
+Funciona en **Windows**, **Android TV / Google TV**, **teles LG (webOS)** y en el **navegador**.
 
 ## Instalar
 
@@ -13,6 +13,19 @@ La forma fácil es la página del proyecto (GitHub Pages), con enlaces a la últ
 - **Android TV:** instala la app *Downloader* desde Google Play y escribe la dirección corta que aparece en la página
   del proyecto (termina en `/tv`), o instala `Lumen-tv.apk` de [Releases](../../releases/latest). La app avisa sola
   cuando hay una versión nueva. Con VLC instalado, el 4K y el HDR se reproducen en VLC.
+- **Tele LG:** las de 2022 en adelante (webOS 22+) usan `app.lumen.jellyfin_<versión>_all.ipk`; las de 2016 a
+  2021 (webOS 3–6), `…_all-webos3.ipk`, sin subtítulos con estilo ni audio Dolby descodificado por la app.
+  En las dos: LG no deja instalar apps fuera de su tienda sin el
+  modo desarrollador, así que hay que hacerlo una vez desde el PC:
+  1. Crea una cuenta gratuita en [LG Developer](https://webostv.developer.lge.com), instala en la tele la app
+     *Developer Mode* desde la LG Content Store, entra con esa cuenta y activa *Dev Mode Status* y *Key Server*.
+  2. En el PC instala las herramientas de LG: `npm install -g @webos-tools/cli`.
+  3. Registra la tele con `ares-setup-device` (la IP y la frase de acceso salen en la app *Developer Mode*).
+  4. Instala Lumen: `ares-install -d <nombre-de-la-tele> app.lumen.jellyfin_<versión>_all.ipk`.
+
+  El modo desarrollador caduca a las 50 horas: abre *Developer Mode* en la tele y pulsa *Extend* de vez en cuando
+  (si caduca, la app se borra y hay que volver a instalarla). En la tele, el reproductor es el de LG: no hay mpv ni
+  VLC, así que lo que la tele no reproduzca lo convierte el servidor.
 - **Navegador:** abre la página del proyecto → «Abrir Lumen». El servidor Jellyfin debe tener dirección `https`.
 
 Para entrar hace falta una cuenta en un servidor Jellyfin. Quien comparte su servidor puede mandar un enlace de
@@ -53,6 +66,8 @@ npm install
 npm start          # Windows (Electron)
 npm run dev        # en el navegador: http://localhost:5178
 npm run web        # construye la web estática en site/
+npm run webos      # construye la app de LG webOS: dist/app.lumen.jellyfin_<versión>_all.ipk
+npm run webos3     # la misma para teles LG antiguas (webOS 3–6, 2016–2021): …_all-webos3.ipk
 ```
 
 - **mpv** no está en el repositorio (pesa más de 100 MB): descarga una build de mpv para Windows

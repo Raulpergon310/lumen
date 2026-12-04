@@ -10,8 +10,10 @@ import { startGamepad } from './gamepad.js';
 
 // The Android TV app itself: VLC, APK updates, the box's limits.
 export const IS_TV_APP = !!window.LumenTV;
+// An LG TV (webOS): the Lumen app for webOS, or the TV's own browser. Always the couch interface.
+export const IS_WEBOS = !!window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent);
 // The couch interface is on (a live binding: importers always see the current value).
-export let IS_TV = IS_TV_APP;
+export let IS_TV = IS_TV_APP || IS_WEBOS;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 const TEXT_INPUT = 'input[type=text], input[type=search], input[type=url], input[type=password], input:not([type]), textarea';
@@ -238,6 +240,29 @@ function back() {
   return false;
 }
 
+// ---------- LG webOS remote ----------
+// The remote's Back key is keyCode 461 (with "disableBackHistoryAPI" the app gets it, not webOS), and
+// older webOS versions send the media keys without a name. Back on the home screen leaves the app.
+const WEBOS_KEYS = { 415: 'MediaPlay', 19: 'MediaPause', 413: 'MediaStop', 412: 'MediaRewind', 417: 'MediaFastForward', 10252: 'MediaPlayPause' };
+
+function onWebosKey(e) {
+  if (e.keyCode === 461 || e.key === 'GoBack') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!back()) window.close();
+    return;
+  }
+  const key = WEBOS_KEYS[e.keyCode];
+  if (!key || e.key === key || !e.isTrusted) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  // Stop closes the player, like Back.
+  const name = key === 'MediaStop' ? (ctx.player ? 'Escape' : null) : key;
+  if (!name) return;
+  const target = document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+}
+
 // ---------- switching the couch interface on and off ----------
 // tvMode (Ajustes, or ?tv=1 / ?tv=0 / ?tv=auto in the address): 'auto' | 'on' | 'off'.
 const MODE_KEY = 'tvMode';
@@ -282,7 +307,7 @@ async function fullscreen(on, fromKey = false) {
 
 // Ajustes changed (or the app started): follow the chosen mode.
 export function applyTvMode() {
-  if (IS_TV_APP) return;
+  if (IS_TV_APP || IS_WEBOS) return;
   auto = false;
   const m = mode();
   if (m === 'on') setTvUi(true, { why: 'ajuste' });
@@ -331,6 +356,12 @@ export function initTv() {
     document.documentElement.classList.add('tv');
     window.lumenTvBack = back;
     window.lumenTvPause = () => ctx.player?.video?.pause();
+    focusFirstSoon();
+    return;
+  }
+  if (IS_WEBOS) {
+    window.addEventListener('keydown', onWebosKey, true);
+    document.documentElement.classList.add('tv', 'webos');
     focusFirstSoon();
     return;
   }
