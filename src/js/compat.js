@@ -16,6 +16,8 @@ const SOFT_AUDIO = new Set(['ac3', 'eac3']);
 // Not on the TV: its WebView doesn't play MKV as-is and the box's CPU is slow.
 const softAudioOk = () => !window.LumenTV && store.get('softAudio', true) && softAudioSupported();
 export const IMAGE_SUBS = /^(pgssub|pgs|dvdsub|dvbsub|vobsub|hdmv_pgs_subtitle|dvd_subtitle)$/i;
+// Image subtitles the app draws itself (pgs.js), where it can.
+export const appDrawsSub = (codec) => capabilities().pgs && /^(pgssub|pgs|hdmv_pgs_subtitle)$/i.test(codec || '');
 
 // external: an mpv/VLC is there to take what the app doesn't show at its best (HDR tone mapping, image
 // subtitles). Without one, a picture the browser can decode is played as-is anyway: a browser shows HDR10
@@ -76,8 +78,8 @@ export function playbackPlan(ms, { external = true } = {}) {
       }
       return { mode: 'remux', reason: `audio ${codec.toUpperCase()}` };
     }
-    // The app can't pick a different audio track inside the original file.
-    if (audios.length > 1 && audio !== audios[0]) return { mode: 'remux', reason: 'pista de audio' };
+    // Another audio track inside the original file: only where the <video> can switch to it (audioTracks).
+    if (audios.length > 1 && audio !== audios[0] && !c.audioTracks) return { mode: 'remux', reason: 'pista de audio' };
   }
   return { mode, reason };
 }

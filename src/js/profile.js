@@ -28,6 +28,7 @@ const native = { hevc: false, hevc10: false };
 export function capabilities() {
   if (!cached) {
     const v = document.createElement('video');
+    const webos = !!window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent);
     const can = (t) => v.canPlayType(t).replace('no', '') !== '';
     // Direct play feeds the file straight to <video> (canPlayType); the server's repackaged stream goes
     // through MediaSource (isTypeSupported). Either answer is enough to try the original file.
@@ -39,6 +40,11 @@ export function capabilities() {
       av1: mse('video/mp4; codecs="av01.0.08M.08"'),
       vp9: mse('video/webm; codecs="vp9"'),
       mkvNative: can('video/x-matroska; codecs="avc1.640028, mp4a.40.2"') || can('video/x-matroska'),
+      // LG webOS: the <video> switches between the audio tracks inside the file (another language
+      // doesn't need the server), and PGS image subtitles are drawn by the app itself (pgs.js).
+      // Only there for now: the other platforms keep their own way.
+      audioTracks: webos && 'audioTracks' in v,
+      pgs: webos,
       flac: mse('audio/mp4; codecs="flac"'),
       opus: mse('audio/mp4; codecs="opus"') || mse('audio/webm; codecs="opus"'),
       ac3: mse('audio/mp4; codecs="ac-3"'),
@@ -181,6 +187,8 @@ export function deviceProfile({ convert = false, maxBitrate } = {}) {
       { Format: 'vtt', Method: 'External' },
       { Format: 'ass', Method: 'External' },
       { Format: 'ssa', Method: 'External' },
+      // As-is (Stream.pgssub): the app draws them, nothing is burned into the picture.
+      ...(c.pgs ? [{ Format: 'pgssub', Method: 'External' }] : []),
       ...imageSubs,
     ],
     ResponseProfiles: [],

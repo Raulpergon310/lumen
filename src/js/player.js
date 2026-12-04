@@ -4,7 +4,7 @@ import { icons } from './icons.js';
 import { store, keepAwake, log } from './store.js';
 import { deviceProfile, capabilities, learnMkv, learnHevc, hevcOnTrust, probeCapabilities, CONVERT_BITRATE } from './profile.js';
 import { thumbSrc } from './media.js';
-import { playbackPlan, onlyAudioConverted, keepsOriginalPicture, transcodeReasonList, IMAGE_SUBS } from './compat.js';
+import { playbackPlan, onlyAudioConverted, keepsOriginalPicture, transcodeReasonList, IMAGE_SUBS, appDrawsSub } from './compat.js';
 import { chooseSubtitle } from './subs.js';
 import { mpvAvailable, openMpv, probeSource } from './mpv-player.js';
 import { IS_TV, IS_TV_APP } from './tv.js';
@@ -381,6 +381,7 @@ class Player {
       v.addEventListener('loadedmetadata', () => {
         if (startSec > 0 && Math.abs(v.currentTime - startSec) > 1) v.currentTime = startSec;
         if (triesMkv && v.videoWidth > 0) learnMkv(true);
+        this.pickFileAudio(wantedAudio);
       }, { once: true });
       if (pic) this.watchPicture(hevcBits);
       this.triesMkv = triesMkv;
@@ -602,8 +603,23 @@ class Player {
     const s = this.subtitleStreams().find((x) => x.Index === this.subIndex);
     if (!s || s.DeliveryMethod !== 'External' || !s.DeliveryUrl) return;
     const url = ctx.api.abs(s.DeliveryUrl);
-    if (/^(ass|ssa)$/i.test(s.Codec || '')) this.startAss(url);
+    if (appDrawsSub(s.Codec)) this.startPgs(url);
+    else if (/^(ass|ssa)$/i.test(s.Codec || '')) this.startAss(url);
     else this.startText(url);
+  }
+
+  // Image subtitles (PGS) drawn by the app over the picture (pgs.js).
+  async startPgs(url) {
+    const token = (this.subToken = Symbol('sub'));
+    try {
+      const { PgsSubtitles } = await import('./pgs.js');
+      if (token !== this.subToken) return;
+      this.pgs = new PgsSubtitles(this.video, this.el);
+      await this.pgs.load(url);
+    } catch (e) {
+      log(`pgs: ${e.message}`);
+      if (token === this.subToken) toast('No se pudieron cargar los subtítulos.', 'error');
+    }
   }
 
   async startAss(url) {
@@ -661,6 +677,10 @@ class Player {
       try { this.jassub.destroy(); } catch {}
       this.jassub = null;
     }
+    if (this.pgs) {
+      this.pgs.destroy();
+      this.pgs = null;
+    }
     if (this.textTrack) {
       this.textTrack.el.remove();
       URL.revokeObjectURL(this.textTrack.blobUrl);
@@ -673,7 +693,7 @@ class Player {
     this.toggleMenu(false);
     if (index === this.subIndex) return;
     const s = this.subtitleStreams().find((x) => x.Index === index);
-    if (s && IMAGE_SUBS.test(s.Codec || '') && !this.converting && !store.get('allowTranscode', false)) {
+    if (s && IMAGE_SUBS.test(s.Codec || '') && !appDrawsSub(s.Codec) && !this.converting && !store.get('allowTranscode', false)) {
       toast('Esos subtítulos son imágenes: para verlos el servidor tendría que convertir el vídeo. Elige unos de texto o activa «Convertir en el servidor sin preguntar» en Ajustes.');
       return;
     }
@@ -704,7 +724,27 @@ class Player {
   selectAudio(index) {
     this.toggleMenu(false);
     if (index === this.audioIndex) return;
+    // Playing the original file and the <video> can switch tracks itself: no restart, no server.
+    if (this.method === 'DirectPlay' && !this.soft && this.pickFileAudio(index)) {
+      this.audioIndex = index;
+      this.report('progress');
+      this.renderMode();
+      return;
+    }
     this.restartAt({ audioIndex: index });
+  }
+
+  // Turns on the file's audio track for Jellyfin stream `index` (audioTracks follow the file's order of
+  // audio streams). False when the <video> can't do it.
+  pickFileAudio(index) {
+    const tracks = this.video.audioTracks;
+    const audios = (this.ms?.MediaStreams || []).filter((s) => s.Type === 'Audio' && !s.IsExternal);
+    const ordinal = audios.findIndex((a) => a.Index === index);
+    if (!tracks || ordinal < 0 || tracks.length !== audios.length) return false;
+    // An AudioTrackList isn't iterable everywhere (old webOS): walked by index.
+    for (let i = 0; i < tracks.length; i++) if (tracks[i].enabled !== (i === ordinal)) tracks[i].enabled = i === ordinal;
+    log(`pista de audio ${ordinal + 1}/${tracks.length} en el propio archivo`);
+    return true;
   }
 
   restartAt(changes) {
@@ -1207,7 +1247,7 @@ function applySharpen(video) {
 function textSubtitleFor(ms, index, quiet = false) {
   const subs = (ms.MediaStreams || []).filter((s) => s.Type === 'Subtitle');
   const s = subs.find((x) => x.Index === index);
-  if (!s || !IMAGE_SUBS.test(s.Codec || '')) return index;
+  if (!s || !IMAGE_SUBS.test(s.Codec || '') || appDrawsSub(s.Codec)) return index;
   const text = subs.filter((x) => !IMAGE_SUBS.test(x.Codec || '') && (x.Language || '') === (s.Language || ''));
   const alt = text.find((x) => !!x.IsForced === !!s.IsForced) || (s.IsForced ? null : text[0]);
   if (alt) return alt.Index;
