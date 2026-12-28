@@ -971,8 +971,7 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .pending-stage { position: relative; }
 .pending-hero { height: min(78vh, 56.25vw + 40px); min-height: 500px; }
 .pending-layers { position: absolute; inset: 0; }
-.pending-top { position: absolute; left: var(--pad); top: calc(var(--nav-h) + 22px); z-index: 2; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
-.pending-top .eyebrow-link { margin: 0; }
+.pending-top { position: absolute; left: var(--pad); top: calc(var(--nav-h) + 22px); z-index: 2; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .pending-top h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); }
 .pending-summary { color: rgba(255, 255, 255, 0.72); font-weight: 550; font-size: 14px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
 .pending-hero .hero-content { bottom: 24%; }
@@ -1000,7 +999,7 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .pending-plain h1 { font-size: 34px; letter-spacing: -0.02em; margin: 0 0 10px; }
 .pending-empty-page { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: var(--nav-h) 24px 40px;
   background: radial-gradient(900px 500px at 50% 40%, #1b1b22, var(--bg)); }
-.pending-empty-page .eyebrow-link { position: absolute; left: var(--pad); top: calc(var(--nav-h) + 22px); }
+.pending-empty-page .pending-switch { position: absolute; left: var(--pad); top: calc(var(--nav-h) + 22px); }
 .pending-empty-art { width: 96px; height: 96px; border-radius: 26px; display: grid; place-items: center; margin-bottom: 26px;
   background: var(--surface-2); border: 1px solid var(--hairline); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45); }
 .pending-empty-art svg { width: 44px; height: 44px; }
@@ -1008,13 +1007,13 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .pending-empty-page p { max-width: 460px; margin: 10px 0 0; line-height: 1.5; }
 .pending-empty-page .actions { justify-content: center; }
 .tv .pending-remove { display: none; }
-.pending-ask { display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 99px; font-size: 13px; font-weight: 650;
-  background: rgba(255, 255, 255, 0.14); backdrop-filter: blur(20px); transition: background 0.2s, transform 0.15s; }
-.pending-ask:hover, .pending-ask:focus-visible { background: rgba(255, 255, 255, 0.26); }
-.pending-ask svg { width: 14px; height: 14px; display: block; }
-.tv .pending-ask:focus { background: #fff; color: #000; transform: scale(1.06); }
 .search-ask { margin-top: 28px; }
 .search-ask a { color: var(--text); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Por ver | Peticiones, on top of both pages of the Pendientes tab. Glass so it reads over the hero. */
+.pending-switch { background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+.pending-plain .pending-switch, .req-head .pending-switch { margin-bottom: 18px; }
+.pending-switch .wv-seg:not(.on) { color: rgba(255, 255, 255, 0.78); }
 
 /* Peticiones (views/requests.js) */
 .requests { padding: calc(var(--nav-h) + 28px) 0 80px; }
@@ -1046,26 +1045,3 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .panel-tile-link { display: grid; }
 .panel-tile-link .panel-tile { transition: background 0.2s, transform 0.2s var(--ease); }
 .panel-tile-link:hover .panel-tile, .panel-tile-link:focus-visible .panel-tile { background: var(--surface-2); transform: translateY(-2px); }
-/* Colecciones: "Pendientes" as a wide glass card over the backdrop of what's on the list. */
-.pending-banner-slot { padding: 0 var(--pad); margin-bottom: 28px; }
-.pending-banner-slot:empty { display: none; }
-.pending-banner { position: relative; isolation: isolate; display: flex; align-items: center; gap: 24px; min-height: 150px; padding: 24px 64px 24px 26px; border-radius: 20px; overflow: hidden;
-  background: #17171c; border: 1px solid var(--hairline); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  transition: transform 0.35s var(--ease), box-shadow 0.35s var(--ease); }
-.pending-banner::before { content: ''; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg, rgba(10, 10, 12, 0.92) 0%, rgba(10, 10, 12, 0.6) 45%, rgba(10, 10, 12, 0.2)); }
-.pending-banner-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; transition: transform 6s linear; }
-.pending-banner:hover, .pending-banner:focus-visible { transform: translateY(-3px) scale(1.01); box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55); }
-.pending-banner:hover .pending-banner-bg { transform: scale(1.06); }
-.pending-banner-text { display: flex; align-items: center; gap: 16px; min-width: 200px; }
-.pending-banner-icon { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(20px); flex: none; }
-.pending-banner-icon svg { width: 26px; height: 26px; color: #fff; }
-.pending-banner h2 { margin: 0; font-size: 26px; font-weight: 750; letter-spacing: -0.02em; }
-.pending-banner p { margin: 2px 0 0; color: rgba(255, 255, 255, 0.75); font-size: 14px; }
-.pending-banner-posters { display: flex; margin-left: auto; padding-left: 20px; }
-.pending-banner-poster { width: 70px; aspect-ratio: 2 / 3; border-radius: 9px; overflow: hidden; margin-left: -18px; box-shadow: -6px 0 18px rgba(0, 0, 0, 0.6); flex: none; }
-.pending-banner-poster:nth-child(even) { transform: translateY(6px); }
-.pending-banner-go { position: absolute; right: 22px; top: 50%; transform: translateY(-50%); }
-.pending-banner-go svg { width: 22px; height: 22px; display: block; }
-.tv .pending-banner:focus { transform: scale(1.03); box-shadow: 0 0 0 3px #fff, 0 20px 44px rgba(0, 0, 0, 0.6); }
-@media (max-width: 640px) { .pending-banner-posters { display: none; } }

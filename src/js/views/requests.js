@@ -7,6 +7,7 @@ import { icons } from '../icons.js';
 import { ctx } from '../context.js';
 import { rowOf } from '../cards.js';
 import { configured, waitForSocial, social } from '../social.js';
+import { pendingSwitch } from './pending.js';
 
 export async function requestsView({ query, isStale }) {
   let kind = query.kind === 'Series' ? 'Series' : 'Movie';
@@ -15,7 +16,7 @@ export async function requestsView({ query, isStale }) {
   const results = h('div', { class: 'req-results' });
   const lists = h('div', { class: 'req-lists' }, waiting('Conectando con el servicio de amigos…'));
   const head = h('div', { class: 'req-head' },
-    h('a', { class: 'eyebrow-link', href: '#/pending' }, '‹ Pendientes'),
+    pendingSwitch('requests'),
     h('h1', null, 'Pedir películas y series'),
     h('p', { class: 'muted' }, ctx.user?.Policy?.IsAdministrator
       ? 'Lo que tus amigos echan en falta en el servidor. Cuando lo añadas a la biblioteca, la petición se marca sola y se les avisa.'

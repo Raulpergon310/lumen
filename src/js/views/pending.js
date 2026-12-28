@@ -10,7 +10,10 @@ import { backdropSrc, logoSrc, progressOf } from '../media.js';
 import { configured, waitForSocial, social } from '../social.js';
 import { metaLine } from './home.js';
 
-const boxsets = () => ctx.views?.find((v) => v.CollectionType === 'boxsets');
+// Por ver | Peticiones: the two halves of the Pendientes tab, on top of both pages.
+export const pendingSwitch = (active) => h('nav', { class: 'wv-segs pending-switch', 'aria-label': 'Pendientes' },
+  [['pending', 'Por ver'], ['requests', 'Peticiones']].map(([k, label]) =>
+    h('a', { class: `wv-seg ${active === k ? 'on' : ''}`, href: `#/${k}`, 'aria-current': active === k ? 'page' : null }, label)));
 const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
 
 export async function pendingView({ isStale }) {
@@ -41,13 +44,10 @@ export async function pendingView({ isStale }) {
 // Title block for the states without a hero (loading, no service, empty list).
 function header(...extra) {
   return h('div', { class: 'pending-plain' },
-    boxsets() ? h('a', { class: 'eyebrow-link', href: `#/library/${boxsets().Id}` }, '‹ Colecciones') : null,
+    pendingSwitch('pending'),
     h('h1', null, 'Pendientes'),
     extra);
 }
-
-// To Peticiones: ask for something that isn't on the server.
-const askLink = () => h('a', { class: 'pending-ask', href: '#/requests' }, h('span', { html: icons.send }), 'Pedir una película o serie');
 
 function paint(body, { recs, list }) {
   // One entry per card: what's on your list, then what friends recommend (not repeated).
@@ -64,10 +64,8 @@ function paint(body, { recs, list }) {
   const hero = featureHero();
   const summary = h('span', { class: 'pending-summary' });
   const top = h('div', { class: 'pending-top' },
-    boxsets() ? h('a', { class: 'eyebrow-link', href: `#/library/${boxsets().Id}` }, '‹ Colecciones') : null,
-    h('h1', null, 'Pendientes'),
-    summary,
-    askLink());
+    pendingSwitch('pending'),
+    summary);
 
   const remove = async (entry, card) => {
     if (entry.kind === 'list') {
@@ -191,7 +189,7 @@ function featureHero() {
 
 function emptyPage() {
   return h('div', { class: 'pending-empty-page fade-in' },
-    boxsets() ? h('a', { class: 'eyebrow-link', href: `#/library/${boxsets().Id}` }, '‹ Colecciones') : null,
+    pendingSwitch('pending'),
     h('div', { class: 'pending-empty-art', html: icons.bookmark }),
     h('h1', null, 'Nada pendiente'),
     h('p', { class: 'muted' }, 'Guarda aquí lo que quieras ver con el marcador de cada ficha. Cuando un amigo te recomiende algo, también aparecerá aquí.'),
