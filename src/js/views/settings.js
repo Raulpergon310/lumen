@@ -122,7 +122,9 @@ function privacySetting() {
 // service can send them.
 function pushSetting() {
   const input = h('input', { type: 'checkbox' });
-  const hint = h('span', { class: 'hint' }, 'Una notificación en este navegador cuando se añadan películas o episodios, aunque Lumen esté cerrado.');
+  const hint = h('span', { class: 'hint' }, ctx.user?.Policy?.IsAdministrator
+    ? 'Películas y episodios nuevos, peticiones de tus amigos y lo que te recomienden. Llegan a este navegador aunque Lumen esté cerrado.'
+    : 'Películas y episodios nuevos, la respuesta a tus peticiones y lo que te recomienden. Llegan a este navegador aunque Lumen esté cerrado.');
   const row = h('label', { class: 'setting' },
     h('span', { class: 'setting-text' }, h('span', null, 'Avisarme cuando haya algo nuevo'), hint),
     h('span', { class: 'switch' }, input, h('span', { class: 'switch-ui' })));

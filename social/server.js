@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const os = require('os');
 const { createPush } = require('./push');
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const PORT = Number(process.env.PORT) || 8097;
 const JELLYFIN_URL = String(process.env.JELLYFIN_URL || 'http://localhost:8096').replace(/\/+$/, '');
 const API_KEY = process.env.JELLYFIN_API_KEY || '';
@@ -31,8 +31,9 @@ if (!API_KEY) {
 
 // ---------- storage ----------
 // hidden: users who chose not to appear in "who else has seen it".
+// tracks: audio and subtitles each user chose for a series, shared by all their devices.
 // requests: films and series friends asked for that aren't on the server (see "requests" below).
-let db = { ratings: {}, watchlist: {}, recs: [], hidden: {}, requests: [] };
+let db = { ratings: {}, watchlist: {}, recs: [], hidden: {}, requests: [], tracks: {} };
 try {
   db = { ...db, ...JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')) };
 } catch (e) {
@@ -109,7 +110,7 @@ const usersCache = new Map();
 function users() {
   return cached(usersCache, 'all', 5 * 60 * 1000, async () => {
     const list = await jf('/Users', API_KEY);
-    return list.filter((u) => !u.Policy?.IsDisabled).map((u) => ({ id: u.Id, name: u.Name, imageTag: u.PrimaryImageTag || null }));
+    return list.filter((u) => !u.Policy?.IsDisabled).map((u) => ({ id: u.Id, name: u.Name, imageTag: u.PrimaryImageTag || null, admin: !!u.Policy?.IsAdministrator }));
   });
 }
 
@@ -132,7 +133,8 @@ function watched(itemId) {
         const ud = it?.UserData || {};
         const pct = ud.PlayedPercentage || (it?.RunTimeTicks && ud.PlaybackPositionTicks ? (ud.PlaybackPositionTicks / it.RunTimeTicks) * 100 : 0);
         if (!ud.Played && !pct) return null;
-        return { ...u, played: !!ud.Played, pct: Math.round(pct), lastPlayed: ud.LastPlayedDate || null };
+        const { admin, ...who } = u;
+        return { ...who, played: !!ud.Played, pct: Math.round(pct), lastPlayed: ud.LastPlayedDate || null };
       } catch {
         return null;
       }
@@ -187,15 +189,29 @@ async function settleRequests() {
   const lib = await library().catch(() => null);
   if (!lib) return;
   let changed = false;
+  const told = [];
   for (const r of pending) {
     const hit = inLibrary(lib, r.kind, r.providerIds);
-    if (hit) { Object.assign(r, { status: 'done', itemId: hit.id, doneAt: new Date().toISOString() }); changed = true; }
+    if (!hit || r.status !== 'pending') continue; // answered meanwhile by another call
+    Object.assign(r, { status: 'done', itemId: hit.id, doneAt: new Date().toISOString() });
+    changed = true;
+    told.push(tellAnswer(r));
   }
   if (changed) save();
+  return told; // notices on their way: nobody has to wait for them
 }
 setInterval(() => { libCache.clear(); settleRequests().catch(() => {}); }, 10 * 60 * 1000).unref();
 
 const askers = (r) => [r.by, ...(r.also || [])];
+
+// Notices (push.js) of the answer to a request, for whoever asked for it.
+function tellAnswer(r, except) {
+  const to = askers(r).filter((id) => id !== except);
+  if (r.status === 'done') {
+    return push.notify(to, { title: `Ya está: ${r.name}`, body: 'Lo que pediste ya está en el servidor.', url: r.itemId ? `#/item/${r.itemId}` : '#/requests', tag: r.itemId || r.id }, { itemId: r.itemId, arrived: true });
+  }
+  return push.notify(to, { title: `${r.name} no se va a añadir`, body: r.reply || 'El administrador ha respondido a tu petición.', url: '#/requests', tag: r.id });
+}
 function requestOut(r, me, nameOf) {
   return {
     id: r.id, kind: r.kind, name: r.name, year: r.year, poster: r.poster, overview: r.overview, providerIds: r.providerIds,
@@ -212,6 +228,7 @@ const push = createPush({
   jf: (pathname, timeout) => jf(pathname, API_KEY, timeout),
   userItem,
   users,
+  beforeNews: async () => { libCache.clear(); await Promise.all((await settleRequests()) || []); },
   // Who runs this, for the browser makers' push services: an address, never a person's data.
   contact: /^https:/i.test(PUBLIC_URL) ? PUBLIC_URL : 'https://raulpergon310.github.io/lumen/',
 });
@@ -321,8 +338,19 @@ async function stats() {
   };
 }
 
+// What a track is, as the app describes it; nothing else is kept.
+function cleanTrack(t) {
+  if (!t || typeof t !== 'object') return undefined;
+  const str = (v, max) => String(v ?? '').slice(0, max);
+  const num = (v) => (Number.isInteger(v) && v >= 0 && v < 1000 ? v : 0);
+  return {
+    lang: str(t.lang, 12), title: str(t.title, 120), variant: str(t.variant, 8), codec: str(t.codec, 24),
+    forced: !!t.forced, sdh: !!t.sdh, comment: !!t.comment, channels: num(t.channels), nth: num(t.nth), of: num(t.of),
+  };
+}
+
 const routes = [
-  ['GET', /^\/api\/users$/, async (me) => (await users()).map((u) => ({ ...u, me: u.id === me.id }))],
+  ['GET', /^\/api\/users$/, async (me) => (await users()).map(({ admin, ...u }) => ({ ...u, me: u.id === me.id }))],
 
   // ?watched=0 answers at once; who has seen it comes apart from /watched (it asks Jellyfin about every user).
   ['GET', /^\/api\/items\/([^/]+)$/, (me, [itemId], _b, url) => itemInfo(me, itemId, url.searchParams.get('watched') !== '0')],
@@ -336,6 +364,18 @@ const routes = [
     else delete db.hidden[me.id];
     save();
     return { id: me.id, name: me.name, hideWatched: body.hideWatched };
+  }],
+
+  // Audio and subtitles chosen for each series: { seriesId: { audio, sub } } (js/series-tracks.js).
+  ['GET', /^\/api\/tracks$/, (me) => db.tracks[me.id] || {}],
+  ['PUT', /^\/api\/tracks\/([^/]+)$/, (me, [seriesId], body) => {
+    if (!ID.test(seriesId)) throw Object.assign(new Error('Id no válido'), { status: 400 });
+    const mine = { ...db.tracks[me.id] };
+    // Without audio or subtitles it still stays: "back to automatic" has to reach the other devices.
+    mine[normId(seriesId)] = { audio: cleanTrack(body.audio), sub: body.sub === 'none' ? 'none' : cleanTrack(body.sub), at: Date.now() };
+    db.tracks[me.id] = Object.fromEntries(Object.entries(mine).sort((a, b) => b[1].at - a[1].at).slice(0, 400));
+    save();
+    return { ok: true };
   }],
 
   // Notices of new things, for the browser that asks: its subscription and the key it needs to make one.
@@ -384,14 +424,20 @@ const routes = [
     if (!to.length) throw Object.assign(new Error('Elige a quién recomendársela'), { status: 400 });
     const note = String(body.note || '').trim().slice(0, 280);
     const at = new Date().toISOString();
+    const tell = [];
     for (const uid of to) {
       // Recommending the same thing again to the same person just brings it back to the top.
       const old = db.recs.find((r) => r.itemId === itemId && r.from === me.id && r.to === uid);
+      // Sent again within minutes (a corrected message): it doesn't ring twice.
+      if (!old || Date.now() - Date.parse(old.at) > 10 * 60 * 1000) tell.push(uid);
       if (old) Object.assign(old, { note: note || old.note, at, dismissed: false });
       else db.recs.push({ id: crypto.randomUUID(), itemId, from: me.id, to: uid, note, at, dismissed: false });
     }
     if (db.recs.length > 5000) db.recs = db.recs.filter((r) => !r.dismissed).slice(-5000);
     save();
+    if (tell.length) {
+      userItem(me.id, itemId).then((it) => push.notify(tell, { title: `${me.name} te recomienda ${it.Name}`, body: note ? `«${note}»` : 'Pulsa para verla.', url: `#/item/${itemId}`, tag: `rec-${itemId}` }, { itemId }), () => {});
+    }
     return { sent: to.length };
   }],
 
@@ -457,6 +503,7 @@ const routes = [
     const note = String(body.note || '').trim().slice(0, 280);
     const at = new Date().toISOString();
     let r = db.requests.find((x) => x.status === 'pending' && sameTitle(x, kind, providerIds));
+    const isNew = !r;
     if (r) {
       // Already asked for: count me in.
       if (!askers(r).includes(me.id)) (r.also ||= []).push(me.id);
@@ -471,6 +518,7 @@ const routes = [
     if (note) (r.notes ||= []).push({ from: me.id, note, at });
     save();
     const list = await users().catch(() => []);
+    if (isNew) push.notify(list.filter((u) => u.admin && u.id !== me.id).map((u) => u.id), { title: `${me.name} pide ${r.name}`, body: note ? `«${note}»` : `${kind === 'Movie' ? 'Película' : 'Serie'}${r.year ? ` de ${r.year}` : ''}`, url: '#/requests', tag: r.id });
     return requestOut(r, me, (id) => list.find((u) => u.id === id)?.name || 'Alguien');
   }],
 
@@ -480,11 +528,13 @@ const routes = [
     const r = db.requests.find((x) => x.id === id);
     if (!r) throw Object.assign(new Error('No existe'), { status: 404 });
     if (!['pending', 'declined', 'done'].includes(body.status)) throw Object.assign(new Error('Estado no válido'), { status: 400 });
+    const before = r.status;
     r.status = body.status;
     r.reply = String(body.reply || '').trim().slice(0, 280);
     if (body.status === 'done') r.doneAt = new Date().toISOString();
     r.seen = {};
     save();
+    if (r.status !== before && r.status !== 'pending') tellAnswer(r, me.id);
     const list = await users().catch(() => []);
     return requestOut(r, me, (uid) => list.find((u) => u.id === uid)?.name || 'Alguien');
   }],

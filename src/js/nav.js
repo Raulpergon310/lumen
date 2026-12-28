@@ -14,6 +14,8 @@ export function renderNav(nav) {
       h('div', { class: 'menu-name' }, userName),
       h('div', { class: 'menu-sub' }, ctx.server?.name || '')),
     ctx.user?.Policy?.IsAdministrator ? h('a', { class: 'menu-item', href: '#/panel', html: `${icons.chart}<span>Panel</span>` }) : null,
+    // Phones: libraries that don't fit in the bottom bar.
+    barLibs(libs).rest.map((v) => h('a', { class: 'menu-item phone-only', href: `#/library/${v.Id}` }, h('span', { html: libIcon(v) }), h('span', null, v.Name))),
     h('a', { class: 'menu-item', href: '#/settings', html: `${icons.settings}<span>Ajustes</span>` }),
     h('button', { class: 'menu-item', html: `${icons.server}<span>Cambiar de servidor</span>`, onclick: () => ctx.showConnect({ serverId: ctx.server?.id }) }),
     h('button', { class: 'menu-item danger', html: `${icons.logout}<span>Cerrar sesión</span>`, onclick: () => ctx.signOut() }));
@@ -42,10 +44,34 @@ export function renderNav(nav) {
       h('a', { class: 'icon-btn', href: '#/search', title: 'Buscar', dataset: { path: '/search' }, html: icons.search }),
       h('div', { class: 'avatar-wrap' }, avatar, menu)),
   );
+  renderTabbar(nav, libs);
+}
+
+// Phones: the sections go in a bar at the bottom, within reach of the thumb (app.css shows it only
+// there). It is a sibling of the top bar, whose blur would otherwise pin it to the top.
+const BAR_LIBS = 2;
+const libIcon = (v) => ({ movies: icons.film, tvshows: icons.tv }[v.CollectionType] || icons.folder);
+
+function barLibs(libs) {
+  // The first of films and the first of series; without one of them, whatever comes next.
+  const main = ['movies', 'tvshows'].map((t) => libs.find((v) => v.CollectionType === t)).filter(Boolean);
+  const shown = [...new Set([...main, ...libs])].slice(0, BAR_LIBS);
+  return { shown, rest: libs.filter((v) => !shown.includes(v)) };
+}
+
+function renderTabbar(nav, libs) {
+  const tab = (href, icon, label, also = '') => h('a', { href: `#${href}`, dataset: { path: href, also } },
+    h('span', { class: 'tabbar-icon', html: icon }), h('span', { class: 'tabbar-label' }, label));
+  document.getElementById('tabbar')?.remove();
+  nav.after(h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Secciones' },
+    tab('/home', icons.home, 'Inicio'),
+    barLibs(libs).shown.map((v) => tab(`/library/${v.Id}`, libIcon(v), v.Name)),
+    tab('/pending', icons.bookmark, 'Pendientes', '/requests'),
+    tab('/search', icons.search, 'Buscar')));
 }
 
 export function updateNav(nav, path) {
-  for (const a of nav.querySelectorAll('[data-path]')) {
+  for (const a of document.querySelectorAll('#nav [data-path], #tabbar [data-path]')) {
     a.classList.toggle('active', a.dataset.path === path || (!!a.dataset.also && a.dataset.also === path));
   }
 }

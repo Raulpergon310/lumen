@@ -52,7 +52,8 @@ function encrypt(sub, text) {
 
 // jf(path, timeout): asks Jellyfin with the admin key. userItem(userId, itemId): the item as that user
 // sees it (fails when they have no access). users(): the enabled users.
-function createPush({ dataDir, jf, userItem, users, contact, deliver = fetch }) {
+// beforeNews(): runs before announcing, so a title someone asked for is told to them as theirs.
+function createPush({ dataDir, jf, userItem, users, contact, beforeNews = async () => {}, deliver = fetch }) {
   const file = path.join(dataDir, 'push.json');
   // known: keys of everything already on the server; null = not looked yet.
   let state = { vapid: null, subs: {}, known: null, sig: '' };
@@ -65,6 +66,7 @@ function createPush({ dataDir, jf, userItem, users, contact, deliver = fetch }) 
   let lastFull = 0;
   let settling = null; // { sig, since }: something is arriving; wait until it stops
   let running = null;
+  const told = new Set(); // `user|item` already told personally: left out of the general notices
 
   function save() {
     const tmp = file + '.tmp';
@@ -208,17 +210,39 @@ function createPush({ dataDir, jf, userItem, users, contact, deliver = fetch }) 
     return [{ title: `${groups.length} novedades en Lumen`, body: groups.length > 6 ? `${names} y ${groups.length - 6} más` : names, url: '#/home', tag: 'novedades' }];
   }
 
+  // Something for these users in particular: a recommendation, the answer to a request…
+  // itemId: only for those who can open it. arrived: it's the news that this title is here, so the general
+  // notice leaves it out. Resolves when sent; never fails.
+  async function notify(userIds, message, { itemId, arrived = false } = {}) {
+    try {
+      const to = [...new Set(userIds)].filter((id) => state.subs[id]);
+      if (!to.length) return;
+      const enabled = new Set((await users()).map((u) => noDashes(u.id)));
+      for (const userId of to) {
+        if (!enabled.has(noDashes(userId))) continue;
+        if (itemId && !(await userItem(userId, itemId).then((it) => !!it?.Id, () => false))) continue;
+        if (arrived && itemId) told.add(`${userId}|${itemId}`);
+        await Promise.all((state.subs[userId] || []).map((s) => sendTo(s, message)));
+      }
+    } catch (e) {
+      console.error(`aviso personal: ${e.message}`);
+    }
+  }
+
   async function announce(groups) {
+    await beforeNews().catch((e) => console.error(`peticiones: ${e.message}`));
     const enabled = new Set((await users()).map((u) => noDashes(u.id)));
     for (const [userId, list] of Object.entries(state.subs)) {
       if (!enabled.has(noDashes(userId))) continue;
       // Only what this user can open: libraries that aren't shared with them are never mentioned.
       const visible = [];
       for (const g of groups.slice(0, 200)) {
+        if (told.has(`${userId}|${g.id}`)) continue;
         if (await userItem(userId, g.id).then((it) => !!it?.Id, () => false)) visible.push(g);
       }
       for (const m of messagesFor(visible)) await Promise.all(list.map((s) => sendTo(s, m)));
     }
+    told.clear();
   }
 
   async function check() {
@@ -248,6 +272,7 @@ function createPush({ dataDir, jf, userItem, users, contact, deliver = fetch }) 
 
   return {
     tick,
+    notify,
     start() { setInterval(tick, CHECK_MS).unref(); tick(); },
     publicKey: () => vapid().publicKey,
     // welcome: just turned on, so a first notice shows that it works.
@@ -257,7 +282,7 @@ function createPush({ dataDir, jf, userItem, users, contact, deliver = fetch }) 
       state.subs[userId] = [...(state.subs[userId] || []), sub].slice(-MAX_DEVICES);
       save();
       if (!known) tick();
-      const sent = welcome ? await sendTo(sub, { title: 'Avisos activados', body: 'Te avisaré aquí cuando haya películas o episodios nuevos.', url: '#/home', tag: 'bienvenida' }, WELCOME_RETRIES) : undefined;
+      const sent = welcome ? await sendTo(sub, { title: 'Avisos activados', body: 'Te avisaré aquí de lo nuevo, de tus peticiones y de lo que te recomienden.', url: '#/home', tag: 'bienvenida' }, WELCOME_RETRIES) : undefined;
       return { on: true, sent };
     },
     unsubscribe(userId, endpoint) {

@@ -17,7 +17,7 @@ import { pendingView } from './views/pending.js';
 import { requestsView } from './views/requests.js';
 import { playbackPlan } from './compat.js';
 import { chooseSubtitle, fetchSpanishSubtitles } from './subs.js';
-import { applySeriesAudio } from './series-tracks.js';
+import { applySeriesAudio, refreshTracks } from './series-tracks.js';
 
 // In a plain browser (the web version) there are no window buttons to leave room for.
 if (!window.lumenHost && !window.LumenTV) document.documentElement.classList.add('web');
@@ -189,7 +189,7 @@ async function start() {
   // Android TV: VLC may have answered while the app was being reloaded; report where it stopped.
   if (IS_TV_APP) finishVlcSession();
   // Look for the friends service now, so the stars are ready by the time a title is opened.
-  import('./social.js').then((m) => m.socialUrl()).catch(() => {});
+  import('./social.js').then((m) => m.socialUrl()).then(() => refreshTracks()).catch(() => {});
   // Notices of new films and episodes (web only): renew them, or offer them once.
   setTimeout(() => import('./push.js').then((m) => m.initPush()).catch((e) => log(`avisos: ${e.message}`)), 6000);
   // Friends' recommendations that arrived while the app was closed.
@@ -275,6 +275,8 @@ ctx.play = async (item, opts = {}) => {
     root.querySelector(':scope > .launching')?.append(h('p', { class: 'launching-msg' }, 'El servidor está tardando en responder… (Atrás para cancelar)'));
   }, 8000);
   try {
+    // Audio and subtitles chosen on another device a moment ago; playing never waits long for it.
+    if (item.Type === 'Episode') await Promise.race([refreshTracks(), new Promise((r) => setTimeout(r, 400))]);
     const result = await startPlayback(item, opts);
     if (launch.cancelled) await ctx.player?.close?.();
     return result;
@@ -354,6 +356,9 @@ window.lumenHost?.update?.onReady(({ version }) => {
     h('button', { class: 'icon-btn', title: 'Más tarde', html: '&times;', onclick: () => banner.remove() }));
   document.body.append(banner);
 });
+
+// Back to a page left open: what was chosen meanwhile on another device.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTracks(); });
 
 ctx.signOut = signOut;
 ctx.showConnect = showConnect;

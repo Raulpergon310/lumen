@@ -11,8 +11,11 @@ Un servicio pequeño que se instala junto a Jellyfin y le da a Lumen lo que Jell
   final de una búsqueda). Se busca en TMDB a través de Jellyfin, sin claves extra. El administrador recibe un aviso,
   puede rechazarlas con un motivo, y cuando el título aparece en la biblioteca la petición se marca sola y se avisa a
   quien la pidió. Si varios piden lo mismo, se juntan en una sola petición.
-- **Avisos de novedades** en la versión web: quien los activa recibe una notificación cuando se añaden películas o
-  episodios, aunque Lumen esté cerrado. Solo de lo que ese usuario puede ver, y agrupados (una temporada entera es un
+- **Audio y subtítulos por serie**: lo que cada uno elige en un episodio vale para toda la serie en todos sus
+  dispositivos.
+- **Avisos** en la versión web: quien los activa recibe una notificación cuando se añaden películas o episodios,
+  cuando llega (o se rechaza) lo que pidió y cuando un amigo le recomienda algo; el administrador, además, cuando
+  alguien pide un título. Llegan aunque Lumen esté cerrado. Solo de lo que ese usuario puede ver, y agrupados (una temporada entera es un
   aviso). Se mira cada 5 minutos y se espera a que termine la copia, así que tardan unos 5–10 minutos. Hace falta que
   el servicio esté publicado por https. En iPhone y iPad hay que añadir antes Lumen a la pantalla de inicio.
 - **Privacidad**: cada usuario puede elegir en Ajustes no aparecer en «quién la ha visto».

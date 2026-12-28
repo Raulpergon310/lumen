@@ -179,6 +179,8 @@ const GRID_WIDTH = {
 
 function legacyCss(css, { extra = '' } = {}) {
   const root = postcss.parse(css);
+  // Phone layouts never apply on a TV, and their variables and gaps must not leak into its styles.
+  root.walkAtRules('media', (a) => { if (/max-(width|height):\s*([1-6]?\d{2}|7[0-4]\d)px/.test(a.params)) a.remove(); });
   const vars = collectVars(root);
   const notes = [];
   const gapRules = []; // emitted first, so a child's own margin still wins on equal specificity

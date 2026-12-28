@@ -171,7 +171,10 @@ export const social = {
   answerRequest: (id, body) => call('PUT', `/api/requests/${id}`, body),
   cancelRequest: (id) => call('DELETE', `/api/requests/${id}`),
   requestSeen: (id) => call('POST', `/api/requests/${id}/seen`),
-  // Notices of new films and episodes (push.js).
+  // Audio and subtitles chosen for each series (series-tracks.js).
+  tracks: () => call('GET', '/api/tracks'),
+  setTracks: (seriesId, entry) => call('PUT', `/api/tracks/${seriesId}`, { audio: entry.audio, sub: entry.sub }),
+  // Notices (push.js).
   pushKey: () => call('GET', '/api/push'),
   pushOn: (subscription, welcome) => call('POST', '/api/push', { subscription, welcome }),
   pushOff: (endpoint) => call('POST', '/api/push/off', { endpoint }),

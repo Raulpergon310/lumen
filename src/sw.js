@@ -1,4 +1,4 @@
-// Web version: shows the notices of new films and episodes (js/push.js, social/push.js) and opens the
+// Web version: shows the notices (new titles, requests, recommendations; js/push.js, social/push.js) and opens the
 // title when one is pressed. It doesn't touch the page's requests or keep copies of anything.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -18,7 +18,7 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = String(e.notification.data?.url || '');
-  const hash = /^#\/(home|item\/[0-9a-f]+)$/i.test(url) ? url : '#/home';
+  const hash = /^#\/(home|requests|item\/[0-9a-f]+)$/i.test(url) ? url : '#/home';
   e.waitUntil((async () => {
     const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const page = pages.find((c) => c.url.startsWith(self.registration.scope));

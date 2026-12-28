@@ -1046,8 +1046,113 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .panel-tile-link .panel-tile { transition: background 0.2s, transform 0.2s var(--ease); }
 .panel-tile-link:hover .panel-tile, .panel-tile-link:focus-visible .panel-tile { background: var(--surface-2); transform: translateY(-2px); }
 
+/* ---------- phones ---------- */
+.tabbar, .phone-only { display: none; }
+@media (max-width: 640px) {
+  :root { --pad: 18px; --nav-h: 56px; --bar-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  /* Sections in a bar at the bottom; on top, only the logo and the account. */
+  .nav { justify-content: space-between; }
+  .nav .tabs, .nav-right > .icon-btn { display: none; }
+  .menu-item.phone-only { display: flex; }
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; height: var(--bar-h); padding: 0 6px env(safe-area-inset-bottom, 0px);
+    background: rgba(16, 16, 20, 0.82); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+    box-shadow: 0 -1px 0 var(--hairline);
+  }
+  .nav[hidden] + .tabbar { display: none; }
+  .tabbar a { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); -webkit-tap-highlight-color: transparent; }
+  .tabbar a.active { color: #fff; }
+  .tabbar-icon svg { display: block; width: 23px; height: 23px; }
+  .tabbar a.active .tabbar-icon svg { stroke-width: 2.5; }
+  .tabbar-label { max-width: 100%; padding: 0 2px; font-size: 10.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .view { padding-bottom: var(--bar-h); }
+  .page { padding-bottom: 32px; }
+  .toasts { bottom: calc(var(--bar-h) + 14px); width: calc(100vw - 32px); }
+
+  /* Ajustes: the control under its text, the whole width. */
+  .settings h1, .lib-head h1, .req-head h1, .pending-plain h1 { font-size: 28px; }
+  .setting { gap: 14px; padding: 14px 16px; }
+  .setting-text { min-width: 0; overflow-wrap: anywhere; }
+  .setting:not(:has(.switch)) { flex-direction: column; align-items: stretch; gap: 12px; }
+  .setting .select { width: 100%; height: 44px; text-overflow: ellipsis; }
+  .setting > .btn { width: 100%; justify-content: center; }
+  .setting-row { flex-direction: column; }
+  .setting-row .field { flex: none; }
+  .setting-row .btn { justify-content: center; }
+  /* iPhone zooms the page into any field with smaller letters. */
+  .field, .select, .search-input { font-size: 16px; }
+
+  /* Hero and detail: the picture on top, the text over its lower part. */
+  .hero, .pending-hero { height: 74vh; min-height: 440px; }
+  .hero-content { width: auto; right: var(--pad); bottom: 17%; }
+  .pending-hero .hero-content { bottom: 17%; }
+  .hero-logo, .detail-logo { max-width: 72vw; max-height: 96px; }
+  .hero-overview { font-size: 14.5px; -webkit-line-clamp: 2; }
+  .hero-dots { bottom: 13%; right: auto; left: var(--pad); }
+  .hero-shade, .detail-shade { background: linear-gradient(0deg, var(--bg) 0%, rgba(10, 10, 12, 0.82) 32%, rgba(10, 10, 12, 0.1) 70%, rgba(10, 10, 12, 0.35) 100%); }
+  .rows.overlap { margin-top: -7vh; }
+  .row { margin-top: 26px; }
+  .row-head h2 { font-size: 18px; }
+  .row-track { gap: 12px; }
+  .row-poster { grid-auto-columns: 31vw; }
+  .row-thumb { grid-auto-columns: 66vw; }
+  .row-arrow { display: none; }
+  .detail-head { min-height: 70vh; }
+  .detail-info > .actions { width: auto; }
+  .detail-info .actions { flex-wrap: wrap; }
+  .detail-info .actions { gap: 8px; }
+  .detail-info .actions .round-btn { width: 42px; height: 42px; }
+  .detail-info .actions .btn-primary { flex: 1 1 100%; justify-content: center; }
+  .overview { font-size: 15px; }
+  .episodes { grid-auto-columns: 74vw; gap: 14px; }
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; }
+  .grid-thumb { grid-template-columns: minmax(0, 1fr); }
+  .lib-tools, .lib-tools .pills { max-width: 100%; }
+  .search-box { height: 52px; padding: 0 16px; margin-bottom: 22px; border-radius: 14px; }
+  .season-bar { flex-wrap: wrap; gap: 10px; }
+  .season-bar .pills { flex: 1 1 100%; }
+  .season-played { margin-left: var(--pad); }
+
+  /* Sheets come up from the bottom. */
+  .sheet-backdrop { padding: 40px 0 0; place-items: end stretch; grid-template-columns: minmax(0, 1fr); }
+  .sheet-head > :first-child { min-width: 0; }
+  .sheet-tools { flex: none; }
+  .sheet, .sheet-narrow { width: 100%; max-height: calc(100vh - 56px); max-height: calc(100dvh - 40px); border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .sheet-head { padding: 0 18px; }
+  .sheet-body, .img-grid { padding-left: 18px; padding-right: 18px; }
+  .sub-result { flex-wrap: wrap; }
+
+  /* Player: everything within the width of the screen. */
+  .web .p-top { padding: 14px 12px 40px; gap: 8px; }
+  .p-title { flex: 1; min-width: 0; }
+  .p-mode { max-width: 44%; min-width: 0; }
+  .p-mode-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p-mode-detail { display: none; }
+  .p-title-main, .p-title-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p-bottom { padding: 50px 14px calc(14px + env(safe-area-inset-bottom, 0px)); }
+  .p-group { gap: 0; }
+  .p-btn { width: 40px; height: 40px; }
+  .p-times { margin-left: 4px; font-size: 12px; white-space: nowrap; }
+  .p-vol { display: none; }
+  .p-menu { left: 12px; right: 12px; bottom: 90px; max-height: 60vh; }
+  .p-menu-col { flex: 1 1 0; width: auto; min-width: 0; max-height: calc(60vh - 20px); }
+  .p-skip { right: 16px; bottom: 120px; }
+  .p-upnext { left: 12px; right: 12px; bottom: 120px; width: auto; }
+  .p-upnext-art { width: 110px; }
+
+  .update-banner { left: 12px; right: 12px; bottom: calc(var(--bar-h) + 12px); }
+}
+/* A phone on its side: nothing under the camera notch. */
+@media (max-height: 500px) and (orientation: landscape) {
+  :root { --pad: max(24px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)); }
+  .hero, .pending-hero { min-height: 300px; height: 100vh; }
+  .p-bottom { padding: 40px var(--pad) 12px; }
+  .web .p-top { padding: 14px var(--pad) 40px; }
+}
+
 /* Avisos de novedades (push.js): the one-time question, readable on a phone too. */
 @media (max-width: 640px) {
-  .push-offer { left: 16px; right: 16px; bottom: 16px; flex-wrap: wrap; gap: 12px; padding: 16px; }
+  .push-offer { flex-wrap: wrap; gap: 12px; padding: 16px; }
   .push-offer > div { flex-basis: 100%; }
 }
+#player-root:not(:empty) ~ .push-offer { display: none; }

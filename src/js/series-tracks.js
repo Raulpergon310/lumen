@@ -1,8 +1,9 @@
 // The audio and subtitles chosen by hand in one episode are used in every episode of that series.
 // Track numbers change from file to file, so what is remembered is what the track is (language, title,
-// forced…) and each episode looks for its own equivalent. Kept per user and series on this device.
+// forced…) and each episode looks for its own equivalent. Kept per user and series on this device and,
+// with the friends service, shared with the user's other devices.
 import { ctx } from './context.js';
-import { store } from './store.js';
+import { store, log } from './store.js';
 
 const KEY = 'seriesTracks';
 const MAX_SERIES = 400;
@@ -53,7 +54,8 @@ function match(want, list) {
   return found;
 }
 
-const keyOf = (item) => (item?.Type === 'Episode' && item.SeriesId && ctx.api ? `${ctx.api.userId}:${item.SeriesId}` : null);
+const noDashes = (id) => String(id).replace(/-/g, '').toLowerCase();
+const keyOf = (item) => (item?.Type === 'Episode' && item.SeriesId && ctx.api ? `${ctx.api.userId}:${noDashes(item.SeriesId)}` : null);
 const choiceOf = (item) => { const k = keyOf(item); return k ? store.get(KEY, {})[k] : undefined; };
 
 // type: 'Audio' | 'Subtitle'. index: the stream chosen, -1 = no subtitles, undefined = back to automatic.
@@ -65,15 +67,73 @@ export function rememberTrack(item, ms, type, index) {
   const stream = list.find((s) => s.Index === index);
   if (!stream && index !== undefined && !(type === 'Subtitle' && index === -1)) return false;
   const all = { ...store.get(KEY, {}) };
-  const entry = { ...all[key], at: Date.now() };
+  const entry = { ...all[key], at: Date.now(), synced: false };
   const field = type === 'Audio' ? 'audio' : 'sub';
   if (index === undefined) delete entry[field];
   else entry[field] = stream ? describe(stream, list) : 'none';
   all[key] = entry;
-  if (!entry.audio && !entry.sub) delete all[key];
-  const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_SERIES);
-  store.set(KEY, Object.fromEntries(keep));
+  saveAll(all);
+  sendPending();
   return true;
+}
+
+function saveAll(all) {
+  store.set(KEY, Object.fromEntries(Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_SERIES)));
+}
+
+// ---------- the same on every device ----------
+// synced: the service has this choice. What isn't sent yet wins over what the service says, so nothing
+// chosen without connection is lost; otherwise the service has the latest one.
+let sending = null;
+function sendPending() {
+  sending ||= send().catch((e) => log(`pistas por serie: ${e.message}`)).finally(() => { sending = null; });
+  return sending;
+}
+
+async function send() {
+  const api = ctx.api;
+  const prefix = `${api.userId}:`;
+  const { social } = await import('./social.js');
+  for (;;) {
+    const next = Object.entries(store.get(KEY, {})).find(([k, e]) => k.startsWith(prefix) && !e.synced);
+    if (!next || ctx.api !== api) return;
+    const [key, entry] = next;
+    await social.setTracks(key.slice(prefix.length), entry);
+    const all = { ...store.get(KEY, {}) };
+    // Changed again while it was being sent: the new one goes in the next round.
+    if (all[key]?.at === entry.at) { all[key] = { ...entry, synced: true }; saveAll(all); }
+  }
+}
+
+const FRESH_MS = 30 * 1000;
+let pulled = { api: null, at: 0, p: null };
+
+// Brings what was chosen on other devices. Asked at most every half minute; never fails.
+export function refreshTracks() {
+  const api = ctx.api;
+  if (!api) return Promise.resolve();
+  if (pulled.api === api && Date.now() - pulled.at < FRESH_MS) return pulled.p;
+  const p = pull(api).catch((e) => log(`pistas por serie: ${e.message}`));
+  pulled = { api, at: Date.now(), p };
+  return p;
+}
+
+async function pull(api) {
+  const { social, socialUrl } = await import('./social.js');
+  if (!(await socialUrl())) return;
+  const remote = await social.tracks();
+  if (ctx.api !== api) return;
+  const all = { ...store.get(KEY, {}) };
+  let changed = false;
+  for (const [seriesId, e] of Object.entries(remote)) {
+    const key = `${api.userId}:${seriesId}`;
+    if (all[key] && !all[key].synced) continue;
+    if (all[key] && JSON.stringify([all[key].audio, all[key].sub]) === JSON.stringify([e.audio, e.sub])) continue;
+    all[key] = { audio: e.audio, sub: e.sub, at: e.at, synced: true };
+    changed = true;
+  }
+  if (changed) saveAll(all);
+  await sendPending();
 }
 
 // Makes the series' audio this file's default track, so every later decision (player, subtitles) uses it.

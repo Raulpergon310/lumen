@@ -1,4 +1,5 @@
-// Web version: notices of new films and episodes, for whoever says yes. The friends service
+// Web version: notices of new films and episodes, of the answer to your requests and of what friends
+// recommend, for whoever says yes. The friends service
 // (social/push.js) sends them and sw.js shows them, even with Lumen closed.
 import { ctx } from './context.js';
 import { h, button, toast } from './ui.js';
@@ -89,7 +90,7 @@ export async function initPush() {
     // A notice was pressed with Lumen already open.
     navigator.serviceWorker.addEventListener('message', async (e) => {
       const to = e.data?.lumenOpen;
-      if (typeof to !== 'string' || !/^#\/(home|item\/[0-9a-f]+)$/i.test(to)) return;
+      if (typeof to !== 'string' || !/^#\/(home|requests|item\/[0-9a-f]+)$/i.test(to)) return;
       await ctx.player?.close?.({ refresh: false });
       location.hash = to;
     });
@@ -106,7 +107,7 @@ function offer(answered) {
   if (ctx.player || document.querySelector('.update-banner')) return; // next time
   const close = () => { answered(); banner.remove(); };
   const banner = h('div', { class: 'update-banner push-offer glass', role: 'dialog', 'aria-label': 'Avisos de novedades' },
-    h('div', null, h('strong', null, '¿Te aviso cuando haya algo nuevo?'), h('div', { class: 'muted small' }, 'Una notificación al añadirse películas o episodios. Puedes cambiarlo en Ajustes.')),
+    h('div', null, h('strong', null, '¿Te aviso cuando haya algo nuevo?'), h('div', { class: 'muted small' }, 'Películas y episodios nuevos, tus peticiones y lo que te recomienden. Puedes cambiarlo en Ajustes.')),
     button('Sí, avísame', {
       kind: 'primary',
       onclick: async () => {
