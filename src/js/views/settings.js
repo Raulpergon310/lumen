@@ -118,6 +118,42 @@ function privacySetting() {
   return row;
 }
 
+// Notices of new films and episodes (push.js). Only in the web version, and only when the friends
+// service can send them.
+function pushSetting() {
+  const input = h('input', { type: 'checkbox' });
+  const hint = h('span', { class: 'hint' }, 'Una notificación en este navegador cuando se añadan películas o episodios, aunque Lumen esté cerrado.');
+  const row = h('label', { class: 'setting' },
+    h('span', { class: 'setting-text' }, h('span', null, 'Avisarme cuando haya algo nuevo'), hint),
+    h('span', { class: 'switch' }, input, h('span', { class: 'switch-ui' })));
+  const section = h('section', { class: 'settings-group', hidden: true }, h('h2', null, 'Avisos'), row);
+  import('../push.js').then(async (m) => {
+    if (m.needsHomeScreen()) {
+      hint.textContent = 'En iPhone y iPad: pulsa Compartir → «Añadir a pantalla de inicio», abre Lumen desde ahí y vuelve a esta página para activarlos.';
+      input.disabled = true;
+      section.hidden = false;
+      return;
+    }
+    if (!(await m.pushAvailable())) return;
+    input.checked = await m.pushIsOn();
+    section.hidden = false;
+    input.addEventListener('change', async () => {
+      input.disabled = true;
+      try {
+        if (input.checked) await m.enablePush();
+        else await m.disablePush();
+        toast(input.checked ? 'Avisos activados en este navegador' : 'Avisos desactivados');
+      } catch (e) {
+        input.checked = !input.checked;
+        toast(e.message, 'error');
+      } finally {
+        input.disabled = false;
+      }
+    });
+  }).catch(() => {});
+  return section;
+}
+
 // The couch interface away from the Android TV app (tv.js): automatic, always or never.
 function tvModeSetting() {
   const el = select('tvMode', 'auto', 'Interfaz para tele y mando',
@@ -190,6 +226,7 @@ export function settingsView() {
     window.LumenTV || document.documentElement.classList.contains('webos') ? null : h('section', { class: 'settings-group' },
       h('h2', null, 'Tele y mando'),
       tvModeSetting()),
+    pushSetting(),
     h('section', { class: 'settings-group' },
       h('h2', null, 'Temporadas nuevas'),
       seasonSetting()),

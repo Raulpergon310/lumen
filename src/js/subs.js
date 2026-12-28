@@ -4,6 +4,7 @@
 import { ctx } from './context.js';
 import { toast } from './ui.js';
 import { log, store } from './store.js';
+import { rememberTrack, seriesSubtitle } from './series-tracks.js';
 
 const text = (s) => `${s.Title || ''} ${s.DisplayTitle || ''}`;
 const IMAGE = /^(pgssub|pgs|dvdsub|dvbsub|vobsub|hdmv_pgs_subtitle|dvd_subtitle)$/i;
@@ -42,12 +43,22 @@ export function pickedSubtitle(itemId) {
   return picked.get(itemId);
 }
 
-export function chooseSubtitle(ms, audioIndex) {
+// Chosen by hand while watching (or in the "Subtítulos" sheet): for an episode it is kept for the whole
+// series, and it replaces what was picked for this title before pressing play.
+export function rememberSubtitle(item, ms, index) {
+  if (!rememberTrack(item, ms, 'Subtitle', index)) return false;
+  picked.delete(item.Id);
+  return true;
+}
+
+export function chooseSubtitle(ms, audioIndex, item) {
   const streams = ms?.MediaStreams || [];
   const manual = ms && picked.get(ms.Id);
   if (manual === -1 || (manual !== undefined && streams.some((s) => s.Type === 'Subtitle' && s.Index === manual))) {
     return { index: manual, missing: false };
   }
+  const series = seriesSubtitle(item, ms);
+  if (series !== undefined) return { index: series, missing: false };
   const audios = streams.filter((s) => s.Type === 'Audio');
   const audio = audios.find((a) => a.Index === (audioIndex ?? ms?.DefaultAudioStreamIndex)) || audios[0];
   if (!audio || !audio.Language || /^und$/i.test(audio.Language)) return { index: undefined, missing: false };

@@ -1045,3 +1045,9 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .panel-tile-link { display: grid; }
 .panel-tile-link .panel-tile { transition: background 0.2s, transform 0.2s var(--ease); }
 .panel-tile-link:hover .panel-tile, .panel-tile-link:focus-visible .panel-tile { background: var(--surface-2); transform: translateY(-2px); }
+
+/* Avisos de novedades (push.js): the one-time question, readable on a phone too. */
+@media (max-width: 640px) {
+  .push-offer { left: 16px; right: 16px; bottom: 16px; flex-wrap: wrap; gap: 12px; padding: 16px; }
+  .push-offer > div { flex-basis: 100%; }
+}

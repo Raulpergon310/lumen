@@ -3,7 +3,8 @@
 import { h, button, spinner, toast } from './ui.js';
 import { icons } from './icons.js';
 import { ctx } from './context.js';
-import { searchSubtitles, downloadSubtitle, pickSubtitle, pickedSubtitle, chooseSubtitle } from './subs.js';
+import { searchSubtitles, downloadSubtitle, pickSubtitle, pickedSubtitle, chooseSubtitle, rememberSubtitle } from './subs.js';
+import { applySeriesAudio, seriesSubtitle } from './series-tracks.js';
 
 const LANGS = [
   ['spa', 'Español'],
@@ -78,12 +79,15 @@ export async function openSubtitlePicker(item) {
   }
 
   function renderCurrent(ms) {
-    const manual = pickedSubtitle(item.Id);
+    applySeriesAudio(item, ms);
+    const manual = pickedSubtitle(item.Id) ?? seriesSubtitle(item, ms);
     const auto = ms ? chooseSubtitleIgnoringPick(ms) : undefined;
     const choose = (index, text) => {
-      pickSubtitle(item.Id, index);
+      // An episode's choice is kept for its whole series; a film's, for this title.
+      const series = rememberSubtitle(item, ms, index);
+      if (!series) pickSubtitle(item.Id, index);
       renderCurrent(ms);
-      toast(text);
+      toast(series ? `${text} (en toda la serie)` : text);
     };
     const opt = (label, hint, selected, onclick) => h('button', { class: `sub-opt ${selected ? 'on' : ''}`, onclick },
       h('span', { class: 'sub-check', html: selected ? icons.check : '' }),
@@ -154,7 +158,7 @@ export async function openSubtitlePicker(item) {
         btn.lastChild.textContent = 'Descargado';
         return;
       }
-      pickSubtitle(item.Id, sub.Index);
+      pickSubtitle(item.Id, sub.Index); // only this episode: the others may not have a downloaded one
       btn.lastChild.textContent = 'Elegido';
       toast('Subtítulos descargados y elegidos para esta reproducción');
       await loadCurrent();

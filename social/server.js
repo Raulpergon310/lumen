@@ -12,8 +12,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
+const { createPush } = require('./push');
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const PORT = Number(process.env.PORT) || 8097;
 const JELLYFIN_URL = String(process.env.JELLYFIN_URL || 'http://localhost:8096').replace(/\/+$/, '');
 const API_KEY = process.env.JELLYFIN_API_KEY || '';
@@ -205,6 +206,16 @@ function requestOut(r, me, nameOf) {
   };
 }
 
+// ---------- notices of new films and episodes (push.js) ----------
+const push = createPush({
+  dataDir: DATA_DIR,
+  jf: (pathname, timeout) => jf(pathname, API_KEY, timeout),
+  userItem,
+  users,
+  // Who runs this, for the browser makers' push services: an address, never a person's data.
+  contact: /^https:/i.test(PUBLIC_URL) ? PUBLIC_URL : 'https://raulpergon310.github.io/lumen/',
+});
+
 // ---------- HTTP ----------
 const ID = /^[0-9a-f]{32}$|^[0-9a-f-]{36}$/i;
 const normId = (s) => String(s).replace(/-/g, '').toLowerCase();
@@ -326,6 +337,11 @@ const routes = [
     save();
     return { id: me.id, name: me.name, hideWatched: body.hideWatched };
   }],
+
+  // Notices of new things, for the browser that asks: its subscription and the key it needs to make one.
+  ['GET', /^\/api\/push$/, () => ({ publicKey: push.publicKey() })],
+  ['POST', /^\/api\/push$/, (me, _m, body) => push.subscribe(me.id, body.subscription, body.welcome === true)],
+  ['POST', /^\/api\/push\/off$/, (me, _m, body) => push.unsubscribe(me.id, body.endpoint)],
 
   // Ratings and watched for many items at once (cards): { itemId: { average, count, mine } }.
   ['GET', /^\/api\/ratings$/, (me, _m, _b, url) => {
@@ -546,4 +562,5 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+push.start();
 server.listen(PORT, () => console.log(`Lumen social ${VERSION} en el puerto ${PORT} · Jellyfin: ${JELLYFIN_URL} · datos: ${DATA_FILE}`));

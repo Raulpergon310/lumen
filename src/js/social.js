@@ -171,5 +171,9 @@ export const social = {
   answerRequest: (id, body) => call('PUT', `/api/requests/${id}`, body),
   cancelRequest: (id) => call('DELETE', `/api/requests/${id}`),
   requestSeen: (id) => call('POST', `/api/requests/${id}/seen`),
+  // Notices of new films and episodes (push.js).
+  pushKey: () => call('GET', '/api/push'),
+  pushOn: (subscription, welcome) => call('POST', '/api/push', { subscription, welcome }),
+  pushOff: (endpoint) => call('POST', '/api/push/off', { endpoint }),
   setHideWatched: (hide) => call('PUT', '/api/me', { hideWatched: !!hide }),
 };

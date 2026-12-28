@@ -6,6 +6,7 @@ import { store, log } from './store.js';
 import { toast } from './ui.js';
 import { playbackPlan } from './compat.js';
 import { chooseSubtitle } from './subs.js';
+import { applySeriesAudio } from './series-tracks.js';
 
 const TICKS = 1e7;
 
@@ -28,7 +29,8 @@ export async function startTvPlayback(item, opts) {
     probe = await probeInfo(item);
     forgetProbe(item.Id);
     const ms = probe?.MediaSources?.[0];
-    const choice = chooseSubtitle(ms);
+    applySeriesAudio(item, ms);
+    const choice = chooseSubtitle(ms, undefined, item);
     if (ms && choice.index !== undefined) ms.DefaultSubtitleStreamIndex = choice.index;
     plan = playbackPlan(ms, { external: store.get('player', 'auto') === 'auto' && hasVlc() });
     if (ctx.launch?.cancelled) return null; // Back was pressed while the server was answering

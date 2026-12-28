@@ -17,6 +17,7 @@ import { pendingView } from './views/pending.js';
 import { requestsView } from './views/requests.js';
 import { playbackPlan } from './compat.js';
 import { chooseSubtitle, fetchSpanishSubtitles } from './subs.js';
+import { applySeriesAudio } from './series-tracks.js';
 
 // In a plain browser (the web version) there are no window buttons to leave room for.
 if (!window.lumenHost && !window.LumenTV) document.documentElement.classList.add('web');
@@ -70,6 +71,7 @@ export function saveServer(entry) {
 export async function signOut({ forget = false } = {}) {
   const s = activeServer();
   await ctx.player?.close?.();
+  if (ctx.api) await import('./push.js').then((m) => m.forgetPush()).catch(() => {});
   if (ctx.api) await ctx.api.logout();
   if (s) {
     const list = savedServers()
@@ -188,6 +190,8 @@ async function start() {
   if (IS_TV_APP) finishVlcSession();
   // Look for the friends service now, so the stars are ready by the time a title is opened.
   import('./social.js').then((m) => m.socialUrl()).catch(() => {});
+  // Notices of new films and episodes (web only): renew them, or offer them once.
+  setTimeout(() => import('./push.js').then((m) => m.initPush()).catch((e) => log(`avisos: ${e.message}`)), 6000);
   // Friends' recommendations that arrived while the app was closed.
   setTimeout(() => import('./friends.js').then((m) => m.notifyRecommendations().finally(() => m.notifyRequests())).catch(() => {}), 2500);
 }
@@ -299,7 +303,8 @@ async function startPlayback(item, opts) {
       // Spanish subtitles whenever the audio isn't Spanish (decided before choosing the player,
       // since image subtitles change which player fits).
       const ms = probe?.MediaSources?.[0];
-      const choice = chooseSubtitle(ms);
+      applySeriesAudio(item, ms);
+      const choice = chooseSubtitle(ms, undefined, item);
       if (ms && choice.index !== undefined) ms.DefaultSubtitleStreamIndex = choice.index;
       if (choice.missing) wantSubs = true;
       plan = playbackPlan(ms);

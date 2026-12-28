@@ -5,7 +5,8 @@ import { store, keepAwake, log } from './store.js';
 import { deviceProfile, capabilities, learnMkv, learnHevc, hevcOnTrust, probeCapabilities, CONVERT_BITRATE } from './profile.js';
 import { thumbSrc } from './media.js';
 import { playbackPlan, onlyAudioConverted, keepsOriginalPicture, transcodeReasonList, IMAGE_SUBS, appDrawsSub } from './compat.js';
-import { chooseSubtitle } from './subs.js';
+import { chooseSubtitle, rememberSubtitle } from './subs.js';
+import { applySeriesAudio, rememberTrack } from './series-tracks.js';
 import { mpvAvailable, openMpv, probeSource } from './mpv-player.js';
 import { IS_TV, IS_TV_APP } from './tv.js';
 import { SoftAudio } from './soft-audio.js';
@@ -300,8 +301,8 @@ class Player {
     // app can't decode (Dolby Digital, DTS…) or that use another audio track keep the original video and
     // only get their audio converted by the server.
     const tracksFor = (src, quiet) => {
-      const audio = audioIndex ?? src.DefaultAudioStreamIndex;
-      const sub = subIndex ?? chooseSubtitle(src, audio).index ?? src.DefaultSubtitleStreamIndex ?? -1;
+      const audio = audioIndex ?? applySeriesAudio(this.item, src).DefaultAudioStreamIndex;
+      const sub = subIndex ?? chooseSubtitle(src, audio, this.item).index ?? src.DefaultSubtitleStreamIndex ?? -1;
       // Image subtitles (PGS, DVD) would force the server to redraw the whole picture: without the OK to
       // convert, a text version in the same language is used, or none.
       return { audio, sub, shownSub: convertOk ? sub : textSubtitleFor(src, sub, quiet) };
@@ -697,6 +698,7 @@ class Player {
       toast('Esos subtítulos son imágenes: para verlos el servidor tendría que convertir el vídeo. Elige unos de texto o activa «Convertir en el servidor sin preguntar» en Ajustes.');
       return;
     }
+    if (rememberSubtitle(this.item, this.ms, index)) this.tellRemembered();
     const needsServer = (s && s.DeliveryMethod !== 'External') || this.burnedSub;
     if (needsServer) {
       this.restartAt({ subIndex: index });
@@ -705,6 +707,10 @@ class Player {
       this.applySubtitle();
       this.report('progress');
     }
+  }
+
+  tellRemembered() {
+    toast(`Se usará en todos los episodios de ${this.item.SeriesName || 'la serie'}`);
   }
 
   // A subtitle downloaded after playback began: the server serves it as WebVTT (or ASS as-is).
@@ -724,6 +730,7 @@ class Player {
   selectAudio(index) {
     this.toggleMenu(false);
     if (index === this.audioIndex) return;
+    if (rememberTrack(this.item, this.ms, 'Audio', index)) this.tellRemembered();
     // Playing the original file and the <video> can switch tracks itself: no restart, no server.
     if (this.method === 'DirectPlay' && !this.soft && this.pickFileAudio(index)) {
       this.audioIndex = index;
@@ -1005,7 +1012,7 @@ class Player {
     this.upNext.hidden = true;
     await this.reportStopped();
     if (store.get('player', 'auto') === 'auto' && await mpvAvailable()) {
-      const plan = playbackPlan(await probeSource(n).catch(() => null));
+      const plan = playbackPlan(applySeriesAudio(n, await probeSource(n).catch(() => null)));
       if (plan.mode === 'mpv') {
         await this.close({ refresh: false });
         openMpv(n, { fromStart: true });

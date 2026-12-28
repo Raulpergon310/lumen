@@ -5,7 +5,8 @@ import { h, button, episodeLabel } from './ui.js';
 import { store, log, keepAwake } from './store.js';
 import { backdropSrc, logoSrc, thumbSrc } from './media.js';
 import { deviceProfile } from './profile.js';
-import { chooseSubtitle, fetchSpanishSubtitles } from './subs.js';
+import { chooseSubtitle, fetchSpanishSubtitles, rememberSubtitle } from './subs.js';
+import { applySeriesAudio, rememberTrack } from './series-tracks.js';
 
 const TICKS = 1e7;
 const host = window.lumenHost;
@@ -129,6 +130,7 @@ class MpvSession {
     const api = ctx.api;
     this.item = item;
     this.loaded = false;
+    this.forgetTrackChange();
     this.stopping = false;
     this.pos = 0;
     this.duration = (item.RunTimeTicks || 0) / TICKS;
@@ -161,8 +163,8 @@ class MpvSession {
     if (!ms) throw new Error('El servidor no devolvió el archivo de vídeo.');
     this.ms = ms;
     this.playSessionId = info.PlaySessionId;
-    this.audioIndex = ms.DefaultAudioStreamIndex;
-    const subChoice = chooseSubtitle(ms, this.audioIndex);
+    this.audioIndex = applySeriesAudio(item, ms).DefaultAudioStreamIndex;
+    const subChoice = chooseSubtitle(ms, this.audioIndex, item);
     this.subIndex = subChoice.index ?? ms.DefaultSubtitleStreamIndex ?? -1;
     if (subChoice.missing) fetchSpanishSubtitles(item).then((sub) => sub && this.addSub(item, sub));
 
@@ -246,10 +248,44 @@ class MpvSession {
     return i >= 0 ? String(embedded.length + i + 1) : 'auto';
   }
 
+  // The reverse: mpv track id (or no/false) -> Jellyfin stream index. Undefined when it isn't one of the file's.
+  streamIndex(type, id) {
+    if (id === false || id === 'no') return type === 'Subtitle' ? -1 : undefined;
+    const embedded = (this.ms.MediaStreams || []).filter((s) => s.Type === type && !s.IsExternal);
+    const all = type === 'Subtitle' ? [...embedded, ...this.externalSubs().map((x) => x.stream)] : embedded;
+    return all[Number(id) - 1]?.Index;
+  }
+
+  // Audio or subtitles changed while watching (menu, A and C keys): kept for the whole series. mpv also
+  // reports the tracks it opens the file with and drops them when it ends, so only a change that lasts,
+  // with the file already playing, counts as the user's.
+  onTrack(type, id) {
+    if (!this.loaded || Date.now() - this.loadedAt < 1000) return;
+    if (type === 'Subtitle' && Date.now() < this.subAddUntil) { this.subAddUntil = 0; return; } // our own sub-add
+    clearTimeout(this.trackTimers[type]);
+    this.trackTimers[type] = setTimeout(() => {
+      const index = this.streamIndex(type, id);
+      if (index === undefined || index === (type === 'Audio' ? this.audioIndex : this.subIndex)) return;
+      if (type === 'Audio') this.audioIndex = index;
+      else this.subIndex = index;
+      const kept = type === 'Audio' ? rememberTrack(this.item, this.ms, type, index) : rememberSubtitle(this.item, this.ms, index);
+      if (kept) this.osd(`Se usará en todos los episodios de ${this.item.SeriesName || 'la serie'}`, 2500);
+      this.report('progress');
+    }, 700);
+  }
+
+  forgetTrackChange() {
+    for (const t of Object.values(this.trackTimers || {})) clearTimeout(t);
+    this.trackTimers = {};
+    this.subAddUntil = 0;
+    this.loadedAt = Infinity; // nothing counts until the next file is playing
+  }
+
   onEvent(e) {
     switch (e.event) {
       case 'file-loaded':
         this.loaded = true;
+        this.loadedAt = Date.now();
         this.renderOverlay('Reproduciendo');
         this.ui({ loading: false });
         this.report('start');
@@ -263,17 +299,21 @@ class MpvSession {
         else if (e.name === 'volume') this.volume = e.data;
         else if (e.name === 'video-out-params/gamma' || e.name === 'video-target-params/gamma') this.onColor(e.name, e.data);
         else if (e.name === 'mute') this.muted = !!e.data;
+        else if (e.name === 'aid') this.onTrack('Audio', e.data);
+        else if (e.name === 'sid') this.onTrack('Subtitle', e.data);
         break;
       case 'client-message':
         if (e.args?.[0] === 'lumen-skip') this.skipCurrent(true);
         if (e.args?.[0] === 'lumen-next') this.playNext();
         break;
       case 'end-file':
+        this.forgetTrackChange();
         if (e.reason === 'eof') this.onEnded();
         else if (e.reason === 'error') { this.failed = e.file_error || 'error'; host.mpv.stop(); }
         break;
       case 'stopping':
         this.stopping = true;
+        this.forgetTrackChange();
         this.leave();
         break;
       case 'process-exit':
@@ -356,6 +396,7 @@ class MpvSession {
     if (!this.running || this.item?.Id !== item.Id) return;
     const api = ctx.api;
     const url = api.abs(sub.DeliveryUrl || `/Videos/${item.Id}/${this.ms.Id}/Subtitles/${sub.Index}/0/Stream.${sub.Codec || 'srt'}?api_key=${api.token}`);
+    this.subAddUntil = Date.now() + 15000;
     host.mpv.command(['sub-add', url, 'select', 'Español', 'spa']);
     this.subIndex = sub.Index;
   }
@@ -469,6 +510,7 @@ class MpvSession {
 
   dispose() {
     clearInterval(this.timer);
+    this.forgetTrackChange();
     this.off?.();
     this.overlay.remove();
     keepAwake(false);
