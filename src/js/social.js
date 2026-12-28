@@ -161,7 +161,8 @@ export const social = {
   recommend: (id, to, note) => call('POST', `/api/items/${id}/recommend`, { to, note }),
   dismiss: (recId) => call('DELETE', `/api/recommendations/${recId}`),
   users: () => call('GET', '/api/users'),
-  inbox: () => call('GET', '/api/inbox'),
+  // quick: what's already known, without looking for arrivals in the whole library.
+  inbox: (quick) => call('GET', `/api/inbox${quick ? '?quick=1' : ''}`),
   stats: () => call('GET', '/api/stats'),
   me: () => call('GET', '/api/me'),
   // Requests for films and series that aren't on the server.

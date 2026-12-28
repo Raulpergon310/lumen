@@ -8,6 +8,8 @@ import { ctx } from '../context.js';
 import { rowOf } from '../cards.js';
 import { configured, waitForSocial, social } from '../social.js';
 import { pendingSwitch } from './pending.js';
+import { requestBadge } from '../nav.js';
+import { pushAvailable, pushIsOn, enablePush } from '../push.js';
 
 export async function requestsView({ query, isStale }) {
   let kind = query.kind === 'Series' ? 'Series' : 'Movie';
@@ -30,6 +32,19 @@ export async function requestsView({ query, isStale }) {
     }, label)));
   paintSegs();
 
+  // Web: with notices off, nothing reaches you with Lumen closed. The place to notice it is here.
+  Promise.all([pushAvailable(), pushIsOn()]).then(([can, on]) => {
+    if (!can || on || isStale()) return;
+    const btn = button(ctx.user?.Policy?.IsAdministrator ? 'Avisarme aquí de cada petición' : 'Avisarme aquí cuando esté', {
+      icon: 'bell', cls: 'small req-push',
+      onclick: async () => {
+        btn.disabled = true;
+        try { await enablePush(); btn.remove(); toast('Avisos activados en este dispositivo'); } catch (e) { btn.disabled = false; toast(e.message, 'error'); }
+      },
+    });
+    head.append(btn);
+  }).catch(() => {});
+
   let seq = 0;
   const run = debounce(async () => {
     const q = input.value.trim();
@@ -51,6 +66,7 @@ export async function requestsView({ query, isStale }) {
   async function refreshLists() {
     try {
       const all = await social.requests();
+      if (ctx.user?.Policy?.IsAdministrator) requestBadge(all.filter((r) => r.status === 'pending').length);
       if (!isStale()) paintLists(lists, all, refreshLists);
     } catch (e) {
       if (!isStale()) lists.replaceChildren(h('p', { class: 'muted' }, e.message));

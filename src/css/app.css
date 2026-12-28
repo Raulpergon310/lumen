@@ -1046,6 +1046,10 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .panel-tile-link .panel-tile { transition: background 0.2s, transform 0.2s var(--ease); }
 .panel-tile-link:hover .panel-tile, .panel-tile-link:focus-visible .panel-tile { background: var(--surface-2); transform: translateY(-2px); }
 
+.nav-badge { display: inline-block; min-width: 18px; margin-left: 7px; padding: 0 5px; border-radius: 99px; background: #ff453a; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.update-banner.notice { max-width: 560px; }
+.req-push { margin-top: 12px; }
+
 /* ---------- phones ---------- */
 .tabbar, .phone-only { display: none; }
 @media (max-width: 640px) {
@@ -1064,6 +1068,10 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
   .tabbar a.active { color: #fff; }
   .tabbar-icon svg { display: block; width: 23px; height: 23px; }
   .tabbar a.active .tabbar-icon svg { stroke-width: 2.5; }
+  .tabbar a { position: relative; }
+  .tabbar .nav-badge { position: absolute; top: 5px; left: 50%; margin-left: 5px; }
+  .update-banner.notice { flex-wrap: wrap; gap: 10px; }
+  .update-banner.notice > div { flex: 1 1 100%; }
   .tabbar-label { max-width: 100%; padding: 0 2px; font-size: 10.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .view { padding-bottom: var(--bar-h); }
   .page { padding-bottom: 32px; }

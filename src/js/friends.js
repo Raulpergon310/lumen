@@ -6,6 +6,7 @@ import { h, button, toast, spinner } from './ui.js';
 import { icons } from './icons.js';
 import { ctx } from './context.js';
 import { social, configured, waitForSocial } from './social.js';
+import { requestBadge } from './nav.js';
 
 export function socialSection(item, header, isStale) {
   const full = item.Type === 'Movie' || item.Type === 'Series';
@@ -284,27 +285,61 @@ export async function friendsRows(row) {
   return [recRow, row('Tengo que verla', list.map((w) => w.item), { href: '#/pending' })].filter(Boolean);
 }
 
-// On opening the app: the films you asked for that have arrived (or were turned down), and for the
-// administrator, requests that came in since last time.
-export async function notifyRequests() {
-  const inbox = await social.inbox();
-  for (const r of (inbox.requestsAnswered || []).slice(0, 3)) {
-    toast(r.status === 'done'
-      ? `Ya está en el servidor: ${r.name}, la que pediste.`
-      : `${r.name} no se va a añadir${r.reply ? `: «${r.reply}»` : '.'}`);
-    social.requestSeen(r.id).catch(() => {});
-  }
+// Requests: what friends ask the administrator for, and the answer to your own. Looked at on opening the
+// app and every couple of minutes while it stays open. The notice stays until it's read, and the number of
+// requests waiting stays on the Pendientes tab.
+const LOOK_MS = 2 * 60 * 1000;
+let inboxTimer = null;
+
+export function watchRequests() {
+  clearInterval(inboxTimer);
+  const api = ctx.api;
+  let busy = false;
+  const look = async (quick) => {
+    if (ctx.api !== api) { clearInterval(inboxTimer); return; }
+    // A web page nobody is looking at: its notices come by push (push.js).
+    if (busy || (document.hidden && !window.lumenHost)) return;
+    busy = true;
+    try {
+      const inbox = await social.inbox(quick);
+      if (ctx.api === api) await tellRequests(inbox);
+    } catch {} finally { busy = false; }
+  };
+  inboxTimer = setInterval(() => look(true), LOOK_MS);
+  return look(false);
+}
+
+async function tellRequests(inbox) {
   const pending = inbox.requestsPending || [];
-  if (!pending.length) return;
+  requestBadge(pending.length);
+  // Not over a film, nor over another notice: it waits for the next look.
+  if (document.getElementById('player-root')?.childElementCount || document.querySelector('.update-banner')) return;
   const { store } = await import('./store.js');
   const key = `requestsSeen:${ctx.server?.id}`;
   const seenAt = store.get(key, '');
   const fresh = pending.filter((r) => r.at > seenAt);
-  store.set(key, pending.reduce((a, r) => (r.at > a ? r.at : a), seenAt));
-  if (!fresh.length) return;
-  toast(fresh.length === 1
-    ? `${fresh[0].by} te pide ${fresh[0].name}. Está en Pendientes → Pedir.`
-    : `Tienes ${fresh.length} peticiones nuevas, como ${fresh[0].name} de ${fresh[0].by}. Están en Pendientes → Pedir.`);
+  if (fresh.length) {
+    store.set(key, fresh.reduce((a, r) => (r.at > a ? r.at : a), seenAt));
+    return notice(fresh.length === 1 ? `${fresh[0].by} te pide ${fresh[0].name}` : `Tienes ${fresh.length} peticiones nuevas`,
+      fresh.length === 1 ? 'Está en Pendientes → Peticiones.' : fresh.slice(0, 3).map((r) => `${r.name} (${r.by})`).join(', '),
+      'Ver peticiones', '#/requests');
+  }
+  const [r] = inbox.requestsAnswered || [];
+  if (!r) return;
+  social.requestSeen(r.id).catch(() => {});
+  if (r.status === 'done') notice(`Ya está: ${r.name}`, 'Lo que pediste ya está en el servidor.', 'Verla', r.itemId ? `#/item/${r.itemId}` : '#/requests');
+  else notice(`${r.name} no se va a añadir`, r.reply ? `«${r.reply}»` : 'El administrador ha respondido a tu petición.', 'Ver peticiones', '#/requests');
+}
+
+function notice(title, text, label, hash) {
+  const banner = h('div', { class: 'update-banner notice glass', role: 'status' },
+    h('div', null, h('strong', null, title), h('div', { class: 'muted small' }, text)),
+    button(label, { kind: 'primary', onclick: () => { banner.remove(); location.hash = hash; } }),
+    h('button', { class: 'icon-btn', title: 'Cerrar', html: '&times;', onclick: () => banner.remove() }));
+  document.body.append(banner);
+  // With a remote it would stay in the way; the number on the tab remains.
+  if (document.documentElement.classList.contains('tv')) setTimeout(() => banner.remove(), 30000);
+  if (!document.hasFocus()) window.lumenHost?.notify?.({ title, body: text, hash });
 }
 
 // On opening the app: one notice for recommendations that arrived since last time.

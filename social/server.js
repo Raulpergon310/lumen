@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const os = require('os');
 const { createPush } = require('./push');
 
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const PORT = Number(process.env.PORT) || 8097;
 const JELLYFIN_URL = String(process.env.JELLYFIN_URL || 'http://localhost:8096').replace(/\/+$/, '');
 const API_KEY = process.env.JELLYFIN_API_KEY || '';
@@ -562,8 +562,9 @@ const routes = [
   }],
 
   // Home page: what friends recommended to me (newest first) and my own list.
-  ['GET', /^\/api\/inbox$/, async (me) => {
-    await settleRequests().catch(() => {});
+  ['GET', /^\/api\/inbox$/, async (me, _m, _b, url) => {
+    // ?quick=1: open apps ask every couple of minutes; arrivals are looked for apart, every 10.
+    if (url.searchParams.get('quick') !== '1') await settleRequests().catch(() => {});
     const list = await users().catch(() => []);
     const nameOf = (id) => list.find((u) => u.id === id)?.name || 'Alguien';
     const answered = db.requests.filter((r) => r.status !== 'pending' && askers(r).includes(me.id) && !r.seen?.[me.id]);

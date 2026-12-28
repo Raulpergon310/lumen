@@ -29,6 +29,7 @@ export function renderNav(nav) {
     e.stopPropagation();
     menu.hidden = !menu.hidden;
   });
+  waiting = 0; // another user or server: asked again (friends.js)
   outsideClick?.abort();
   outsideClick = new AbortController();
   document.addEventListener('click', () => { menu.hidden = true; }, { signal: outsideClick.signal });
@@ -68,6 +69,16 @@ function renderTabbar(nav, libs) {
     barLibs(libs).shown.map((v) => tab(`/library/${v.Id}`, libIcon(v), v.Name)),
     tab('/pending', icons.bookmark, 'Pendientes', '/requests'),
     tab('/search', icons.search, 'Buscar')));
+}
+
+// How many requests wait for the administrator, on the Pendientes tab.
+let waiting = 0;
+export function requestBadge(n = waiting) {
+  waiting = n;
+  for (const a of document.querySelectorAll('#nav [data-path="/pending"], #tabbar [data-path="/pending"]')) {
+    a.querySelector('.nav-badge')?.remove();
+    if (n) a.append(h('span', { class: 'nav-badge', title: `${n} ${n === 1 ? 'petición' : 'peticiones'} por atender` }, n > 99 ? '99+' : String(n)));
+  }
 }
 
 export function updateNav(nav, path) {

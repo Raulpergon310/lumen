@@ -192,8 +192,8 @@ async function start() {
   import('./social.js').then((m) => m.socialUrl()).then(() => refreshTracks()).catch(() => {});
   // Notices of new films and episodes (web only): renew them, or offer them once.
   setTimeout(() => import('./push.js').then((m) => m.initPush()).catch((e) => log(`avisos: ${e.message}`)), 6000);
-  // Friends' recommendations that arrived while the app was closed.
-  setTimeout(() => import('./friends.js').then((m) => m.notifyRecommendations().finally(() => m.notifyRequests())).catch(() => {}), 2500);
+  // Friends' recommendations that arrived while the app was closed, and requests (these, while it's open too).
+  setTimeout(() => import('./friends.js').then((m) => m.notifyRecommendations().catch(() => {}).finally(() => m.watchRequests())).catch(() => {}), 2500);
 }
 
 // ---------- router ----------
@@ -359,6 +359,12 @@ window.lumenHost?.update?.onReady(({ version }) => {
 
 // Back to a page left open: what was chosen meanwhile on another device.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTracks(); });
+
+// A Windows notification was pressed.
+window.lumenHost?.onNotifyOpen?.(async (hash) => {
+  await ctx.player?.close?.({ refresh: false });
+  location.hash = hash;
+});
 
 ctx.signOut = signOut;
 ctx.showConnect = showConnect;

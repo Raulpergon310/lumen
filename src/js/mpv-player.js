@@ -180,13 +180,16 @@ class MpvSession {
     const externalSubs = this.externalSubs();
     const isEp = item.Type === 'Episode';
     const title = isEp ? `${item.SeriesName} · ${episodeLabel(item)} · ${item.Name}` : item.Name;
+    const aid = this.mpvTrackId('Audio', this.audioIndex);
+    const sid = this.mpvTrackId('Subtitle', this.subIndex);
     const opts = {
       start: start > 0 ? start.toFixed(2) : undefined,
       'force-media-title': title,
-      aid: this.mpvTrackId('Audio', this.audioIndex),
-      sid: this.mpvTrackId('Subtitle', this.subIndex),
-      alang: langPref(ctx.user?.Configuration?.AudioLanguagePreference, 'spa,es,jpn,ja,eng,en'),
-      slang: langPref(ctx.user?.Configuration?.SubtitleLanguagePreference, 'spa,es,eng,en'),
+      aid,
+      sid,
+      // Only when mpv has to choose: setting them makes it pick the track again, over the one given here.
+      alang: aid !== 'auto' ? undefined : langPref(ctx.user?.Configuration?.AudioLanguagePreference, 'spa,es,jpn,ja,eng,en'),
+      slang: sid !== 'auto' ? undefined : langPref(ctx.user?.Configuration?.SubtitleLanguagePreference, 'spa,es,eng,en'),
       'sub-files': externalSubs.map((s) => s.url).join(';') || undefined,
       af: mixFilter(ms, this.audioIndex),
     };

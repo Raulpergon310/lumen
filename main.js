@@ -1,4 +1,4 @@
-const { app, BaseWindow, BrowserWindow, protocol, ipcMain, shell, Menu, powerSaveBlocker, screen, dialog } = require('electron');
+const { app, BaseWindow, BrowserWindow, protocol, ipcMain, shell, Menu, powerSaveBlocker, screen, dialog, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -17,6 +17,9 @@ if (process.env.LUMEN_PROFILE) app.setPath('userData', path.join(app.getPath('ap
 // Without this, Chromium's DirectComposition layer is drawn above child windows and hides the
 // embedded mpv video.
 app.commandLine.appendSwitch('disable-direct-composition');
+
+// The same id as the installer's shortcut: Windows shows no notifications without it.
+app.setAppUserModelId('app.lumen.jellyfin');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -369,6 +372,25 @@ ipcMain.on('win:player', (_e, on) => {
     if (builtinRestore !== null && win.isFullScreen() !== builtinRestore) win.setFullScreen(builtinRestore);
     builtinRestore = null;
   }
+});
+// Windows notification (a friend's request…), for when Lumen is open behind other windows. Pressing it
+// brings the app forward on that page.
+const notices = new Set(); // kept, or they are collected before being pressed
+ipcMain.on('notify', (_e, { title, body, hash } = {}) => {
+  if (typeof title !== 'string' || !Notification.isSupported()) return;
+  const n = new Notification({ title: title.slice(0, 120), body: String(body || '').slice(0, 300), icon: path.join(__dirname, 'build', 'icon.png') });
+  notices.add(n);
+  n.on('close', () => notices.delete(n));
+  n.on('failed', (_ev, err) => { notices.delete(n); log('notificación:', err); });
+  n.on('click', () => {
+    notices.delete(n);
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    if (/^#\/[\w/-]+$/.test(hash || '')) win.webContents.send('notify:open', hash);
+  });
+  n.show();
 });
 ipcMain.on('win:minimize', () => { if (win) win.minimize(); });
 ipcMain.on('win:maximize', () => { if (win) (win.isMaximized() ? win.unmaximize() : win.maximize()); });

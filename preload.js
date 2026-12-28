@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('lumenHost', {
   },
   onClosing: (cb) => ipcRenderer.on('app:closing', () => cb()),
   canClose: () => ipcRenderer.send('app:can-close'),
+  notify: (n) => ipcRenderer.send('notify', n),
+  onNotifyOpen: (cb) => ipcRenderer.on('notify:open', (_e, hash) => cb(hash)),
   // Controls window that sits over the embedded mpv video.
   overlay: {
     send: (data) => ipcRenderer.send('overlay:data', data),
