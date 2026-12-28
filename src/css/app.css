@@ -68,10 +68,25 @@ button, a, input, select, label, .no-drag { -webkit-app-region: no-drag; }
 .boot.gone { opacity: 0; visibility: hidden; pointer-events: none; }
 .boot-logo, .brand, .connect-brand { display: grid; place-items: center; }
 .logo-svg { width: 100%; height: 100%; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.45)); }
-.boot-logo { width: 72px; height: 72px; }
+.boot-logo { width: 240px; height: 80px; }
 .brand { width: 36px; height: 36px; flex: none; transition: transform 0.2s var(--ease); }
 .brand:hover { transform: scale(1.06); }
-.connect-brand { width: 52px; height: 52px; place-items: start; }
+/* The logo is a neon tube: dark glass, with the light (.lit) on top. It starts with a flicker. */
+.boot-logo .lit, .connect-brand .lit { animation: neon-on 0.9s linear; }
+.brand .lit { opacity: 0; transition: opacity 0.45s ease-out; }
+.brand .logo-svg { transition: filter 0.3s; }
+.brand.lit-up .lit { animation: neon-visit 4s linear; }
+.brand:hover .lit, .brand:focus-visible .lit { opacity: 1; animation: neon-on 0.7s linear; }
+.brand:hover .logo-svg { filter: drop-shadow(0 0 9px rgba(255, 138, 40, 0.75)); }
+/* No pointer to light it with: always on. */
+.tv .brand .lit { opacity: 1; }
+.tv .brand:hover .logo-svg { filter: none; }
+@media (hover: none) { .brand .lit { opacity: 1; } }
+@keyframes neon-on { 0% { opacity: 0; } 8% { opacity: 0.9; } 14% { opacity: 0.1; } 32% { opacity: 0.15; } 38% { opacity: 1; } 46% { opacity: 0.35; } 56% { opacity: 0.45; } 62%, 100% { opacity: 1; } }
+/* No 100%: it ends in whatever state the logo is in (off, or on where it stays on). */
+@keyframes neon-visit { 0% { opacity: 0; } 2% { opacity: 0.9; } 4% { opacity: 0.1; } 8% { opacity: 0.15; } 10% { opacity: 1; } 12% { opacity: 0.35; } 14% { opacity: 0.45; } 16%, 82% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .logo-svg .lit { animation: none !important; } }
+.connect-brand { width: 168px; height: 56px; place-items: start; }
 
 .spinner {
   width: 30px; height: 30px; border-radius: 50%;

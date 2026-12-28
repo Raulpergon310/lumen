@@ -1,5 +1,5 @@
 import { h, button, toast } from '../ui.js';
-import { icons, logo } from '../icons.js';
+import { icons, logoName } from '../icons.js';
 import { Api, findReachable, normalizeUrl } from '../api.js';
 import { store } from '../store.js';
 
@@ -18,7 +18,7 @@ export function connectView({ serverId, edit, deviceId, onDone }) {
     root.replaceChildren(
       h('div', { class: 'connect-bg' }),
       h('div', { class: 'glass-card connect-card' },
-        h('div', { class: 'connect-brand', html: logo }),
+        h('div', { class: 'connect-brand', html: logoName }),
         ...children));
   }
 

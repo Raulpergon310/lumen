@@ -30,7 +30,7 @@ cp "$ROOT/node_modules/hls.js/dist/hls.min.js" "$OUT/assets/web/vendor/hls/"
 cp -r "$ROOT/node_modules/jassub/dist" "$OUT/assets/web/vendor/jassub"
 printf "export const BUILD = { version: '%s', repo: '%s' };\n" "$VERSION" "$REPO" > "$OUT/assets/web/js/build-info.js"
 
-[ -f "$HERE/res/drawable/banner.png" ] || powershell -NoProfile -ExecutionPolicy Bypass -File "$HERE/make-images.ps1"
+[ -f "$HERE/res/drawable/banner.png" ] || (cd "$HERE/.." && npx electron scripts/build-icons.js)
 
 echo "· recursos"
 "$BT/aapt2" compile --dir "$HERE/res" -o "$OUT/res.zip"

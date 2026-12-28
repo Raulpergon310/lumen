@@ -5,8 +5,12 @@ import { ctx } from './context.js';
 const HIDDEN_TYPES = new Set(['music', 'books', 'photos', 'playlists', 'livetv', 'musicvideos']);
 let outsideClick = null;
 
+// Films, series, documentaries, whatever else there is, and collections; within each, the server's order.
+// Jellyfin has no type for documentaries (they are films or series), so they are known by their name.
+const rank = (v) => (/document/i.test(v.Name) ? 2 : { movies: 0, tvshows: 1, boxsets: 4 }[v.CollectionType] ?? 3);
+
 export function renderNav(nav) {
-  const libs = ctx.views.filter((v) => !HIDDEN_TYPES.has(v.CollectionType));
+  const libs = ctx.views.filter((v) => !HIDDEN_TYPES.has(v.CollectionType)).sort((a, b) => rank(a) - rank(b));
   const userName = ctx.user?.Name || '';
 
   const menu = h('div', { class: 'menu glass', hidden: true },
@@ -38,14 +42,15 @@ export function renderNav(nav) {
     h('a', { class: 'brand', href: '#/home', title: 'Inicio', html: logo }),
     h('nav', { class: 'tabs' },
       h('a', { href: '#/home', dataset: { path: '/home' } }, 'Inicio'),
-      // Pendientes (your list, friends' tips and Peticiones) is always a tab of its own, right after Inicio.
-      h('a', { href: '#/pending', dataset: { path: '/pending', also: '/requests' } }, 'Pendientes'),
-      libs.map((v) => h('a', { href: `#/library/${v.Id}`, dataset: { path: `/library/${v.Id}` } }, v.Name))),
+      libs.map((v) => h('a', { href: `#/library/${v.Id}`, dataset: { path: `/library/${v.Id}` } }, v.Name)),
+      // Pendientes (your list, friends' tips and Peticiones) is always a tab of its own, the last one.
+      h('a', { href: '#/pending', dataset: { path: '/pending', also: '/requests' } }, 'Pendientes')),
     h('div', { class: 'nav-right' },
       h('a', { class: 'icon-btn', href: '#/search', title: 'Buscar', dataset: { path: '/search' }, html: icons.search }),
       h('div', { class: 'avatar-wrap' }, avatar, menu)),
   );
   renderTabbar(nav, libs);
+  lastPath = null; // a new logo: it lights up again
 }
 
 // Phones: the sections go in a bar at the bottom, within reach of the thumb (app.css shows it only
@@ -81,7 +86,18 @@ export function requestBadge(n = waiting) {
   }
 }
 
+// The logo lights up for a moment on arriving at Inicio, which includes opening the app (app.css, .lit-up).
+let lastPath = null;
+function lightLogo(nav) {
+  const brand = nav.querySelector('.brand');
+  if (!brand) return;
+  brand.classList.add('lit-up');
+  brand.addEventListener('animationend', () => brand.classList.remove('lit-up'), { once: true });
+}
+
 export function updateNav(nav, path) {
+  if (path === '/home' && lastPath !== path) lightLogo(nav);
+  lastPath = path;
   for (const a of document.querySelectorAll('#nav [data-path], #tabbar [data-path]')) {
     a.classList.toggle('active', a.dataset.path === path || (!!a.dataset.also && a.dataset.also === path));
   }
