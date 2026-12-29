@@ -2,7 +2,7 @@
 // Digital / Dolby Digital Plus). The <video> plays the original file, silent; this reads the same
 // file's audio track, decodes it here (WebAssembly) and plays it through Web Audio, following the
 // video's clock. Nothing is converted on the server, so playback starts as fast as a direct play.
-const AHEAD = 4; // seconds of sound kept scheduled ahead of the picture
+const AHEAD = 10; // seconds of sound kept scheduled ahead of the picture (rides out short network drops)
 const HARD_RESYNC = 0.25; // further off than this: start the sound again at the picture's position
 const DEADBAND = 0.012;
 const MAX_NUDGE = 0.02; // the picture's speed is nudged by at most 2 % to stay on the sound
@@ -104,7 +104,8 @@ export class SoftAudio {
       source: new mb.UrlSource(this.url, {
         maxCacheSize: 48 * 1024 * 1024,
         requestInit: { cache: 'no-store' },
-        getRetryDelay: (attempts) => (attempts < 4 ? 250 * (attempts + 1) : null),
+        // In seconds, not milliseconds. Gives up after some 10 s, when the next best player takes over.
+        getRetryDelay: (attempts) => (attempts <= 7 ? Math.min(2, 0.25 * 2 ** (attempts - 1)) : null),
       }),
       formats: mb.ALL_FORMATS,
     });
@@ -172,6 +173,10 @@ export class SoftAudio {
     const v = this.video;
     try {
       if (this.ctx.state !== 'running') await this.ctx.resume();
+      // The sound card can take a second to start, "running" but with its clock still: tying the picture
+      // to a stopped clock would put the sound late and force a restart moments later.
+      const still = this.ctx.currentTime;
+      for (let i = 0; i < 150 && gen === this.gen && this.ctx.currentTime === still; i++) await sleep(20);
       if (gen !== this.gen) return;
       // The picture keeps moving while the first sound is fetched and decoded, so the anchor ties
       // "now" on the audio clock to "now" on the picture; late buffers start part-way in.
@@ -188,9 +193,16 @@ export class SoftAudio {
       this.err = 0;
       this.off = 0;
       this.running = true;
+      // Read once: the browser's estimate wobbles, and applying it anew to each 32 ms piece would leave
+      // tiny holes and overlaps between them.
+      const latency = this.latency();
+      let next = null; // where the previous piece ends, on the audio clock
       for await (const { buffer, timestamp, duration } of this.sink.buffers(Math.max(0, v.currentTime - 0.1))) {
         if (gen !== this.gen) return;
-        const when = this.anchorCtx + (timestamp - this.anchorMedia) - this.latency();
+        let when = this.anchorCtx + (timestamp - this.anchorMedia) - latency;
+        // The file's timestamps are rounded (1 ms in MKV): pieces that follow each other are joined exactly.
+        if (next !== null && Math.abs(when - next) < 0.005) when = next;
+        next = when + buffer.duration;
         const now = this.ctx.currentTime;
         if (when + duration > now) {
           const node = this.ctx.createBufferSource();
