@@ -159,7 +159,7 @@ const names = (req) => {
 // Everyone's requests in rows, like the rest of the app.
 function paintLists(box, all, refresh) {
   const pending = all.filter((r) => r.status === 'pending');
-  const done = all.filter((r) => r.status === 'done').slice(0, 30);
+  const done = all.filter((r) => r.status === 'done');
   const declined = all.filter((r) => r.status === 'declined').slice(0, 20);
   if (!all.length) {
     box.replaceChildren(h('div', { class: 'pending-empty glass req-empty' },
@@ -169,10 +169,28 @@ function paintLists(box, all, refresh) {
   }
   box.replaceChildren(...[
     pending.length ? rowOf(['Pedidas', h('span', { class: 'pending-count' }, String(pending.length))], pending.map((r) => requestCard(r, refresh)), { cls: 'req-row' }) : null,
-    done.length ? rowOf('Ya en el servidor', done.map((r) => requestCard(r, refresh)), { cls: 'req-row' }) : null,
+    done.length ? rowOf(['Ya en el servidor', clearButton(done, refresh)], done.slice(0, 30).map((r) => requestCard(r, refresh)), { cls: 'req-row' }) : null,
     declined.length ? rowOf('No se van a añadir', declined.map((r) => requestCard(r, refresh)), { cls: 'req-row req-row-declined' }) : null,
   ].filter(Boolean));
 }
+
+// Takes every request that has already arrived off the page at once.
+function clearButton(done, refresh) {
+  const own = done.filter(removable);
+  if (own.length < 2) return null;
+  const btn = h('button', { class: 'req-tool req-clear', onclick: async () => {
+    btn.disabled = true;
+    try {
+      for (const r of own) await social.cancelRequest(r.id);
+      toast('Quitadas las que ya están en el servidor');
+    } catch (e) { toast(e.message, 'error'); }
+    refresh();
+  } }, 'Quitar todas');
+  return btn;
+}
+
+// (canRemove is missing on a service older than 1.5.2: there only the administrator could.)
+const removable = (r) => r.status !== 'pending' && (r.canRemove ?? r.canManage);
 
 function requestCard(r, refresh) {
   const done = r.status === 'done' && r.itemId;
@@ -185,10 +203,13 @@ function requestCard(r, refresh) {
   const act = (label, fn, cls = '') => h('button', { class: `req-tool ${cls}`, onclick: async (e) => {
     e.preventDefault();
     e.stopPropagation();
-    e.currentTarget.disabled = true;
-    try { await fn(); refresh(); } catch (err) { toast(err.message, 'error'); e.currentTarget.disabled = false; }
+    const btn = e.currentTarget; // gone from the event after the first await
+    btn.disabled = true;
+    try { await fn(); refresh(); } catch (err) { toast(err.message, 'error'); btn.disabled = false; }
   } }, label);
   if (r.status === 'pending' && r.canManage) {
+    // It marks itself when it arrives; by hand for when the server has it under another id.
+    tools.push(act('Ya está', async () => { await social.answerRequest(r.id, { status: 'done' }); toast('Marcada como disponible'); }));
     tools.push(act('Rechazar', async () => {
       const reply = await askReason(r);
       if (reply === null) return;
@@ -196,9 +217,9 @@ function requestCard(r, refresh) {
       toast('Petición rechazada');
     }));
   }
-  if (r.canCancel) tools.push(act(r.mine && !r.canManage ? 'Ya no la quiero' : 'Quitar', async () => { await social.cancelRequest(r.id); toast('Petición quitada'); }, 'danger'));
+  if (r.canCancel) tools.push(act('Ya no la quiero', async () => { await social.cancelRequest(r.id); toast(r.also.length ? 'Ya no la pides tú; sigue para los demás' : 'Petición quitada'); }, 'danger'));
   if (r.status === 'declined' && r.canManage) tools.push(act('Volver a pendiente', async () => { await social.answerRequest(r.id, { status: 'pending' }); }));
-  if (r.status !== 'pending' && r.canManage) tools.push(act('Borrar', async () => { await social.cancelRequest(r.id); }, 'danger'));
+  if (removable(r)) tools.push(act('Quitar', async () => { await social.cancelRequest(r.id); toast('Petición quitada'); }, 'danger'));
   const notes = r.notes.length ? h('div', { class: 'pending-note', title: r.notes.map((n) => `${n.from}: «${n.note}»`).join('\n') }, `«${r.notes[0].note}»`) : null;
   const body = [art, h('div', { class: 'card-title' }, r.name), h('div', { class: 'card-sub' }, sub), notes, tools.length ? h('div', { class: 'req-tools' }, tools) : null];
   return done

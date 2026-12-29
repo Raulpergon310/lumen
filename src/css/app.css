@@ -1050,6 +1050,7 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .req-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .req-tool { padding: 5px 11px; border-radius: 99px; background: var(--surface); color: var(--muted); font-size: 12.5px; font-weight: 600; transition: background 0.15s, color 0.15s; }
 .req-tool:hover, .req-tool:focus-visible { background: var(--surface-2); color: var(--text); }
+.req-clear { margin-left: 12px; vertical-align: middle; letter-spacing: 0; }
 .req-tool.danger:hover { background: rgba(255, 69, 58, 0.25); color: #fff; }
 .tv .req-tool:focus { background: #fff; color: #000; }
 .req-row-declined .card-art { filter: grayscale(0.85) brightness(0.7); }

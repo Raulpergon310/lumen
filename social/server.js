@@ -14,7 +14,7 @@ const crypto = require('crypto');
 const os = require('os');
 const { createPush } = require('./push');
 
-const VERSION = '1.5.1';
+const VERSION = '1.5.2';
 const PORT = Number(process.env.PORT) || 8097;
 const JELLYFIN_URL = String(process.env.JELLYFIN_URL || 'http://localhost:8096').replace(/\/+$/, '');
 const API_KEY = process.env.JELLYFIN_API_KEY || '';
@@ -204,6 +204,15 @@ setInterval(() => { libCache.clear(); settleRequests().catch(() => {}); }, 10 * 
 
 const askers = (r) => [r.by, ...(r.also || [])];
 
+// Requests taken off the page. The administrator takes an answered one off for everybody (removed);
+// anyone else, only for themselves (hiddenFor). It is really deleted once nobody needs it: when each
+// of those who asked has been told the answer, or has taken it off too.
+const visibleTo = (r, me) => !r.removed && !r.hiddenFor?.[me.id];
+function purgeRequests() {
+  db.requests = db.requests.filter((r) => r.status === 'pending'
+    || !askers(r).every((id) => r.hiddenFor?.[id] || (r.removed && r.seen?.[id])));
+}
+
 // Notices (push.js) of the answer to a request, for whoever asked for it.
 function tellAnswer(r, except) {
   const to = askers(r).filter((id) => id !== except);
@@ -219,6 +228,7 @@ function requestOut(r, me, nameOf) {
     by: { id: r.by, name: nameOf(r.by) }, also: (r.also || []).map((id) => ({ id, name: nameOf(id) })),
     notes: (r.notes || []).map((n) => ({ from: nameOf(n.from), note: n.note })),
     mine: askers(r).includes(me.id), canManage: me.admin, canCancel: r.status === 'pending' && askers(r).includes(me.id),
+    canRemove: r.status !== 'pending',
   };
 }
 
@@ -474,7 +484,7 @@ const routes = [
     return (Array.isArray(found) ? found : []).slice(0, 30).map((r) => {
       const providerIds = pickIds(r.ProviderIds);
       const hit = inLibrary(lib, kind, providerIds);
-      const req = db.requests.find((x) => x.status !== 'declined' && sameTitle(x, kind, providerIds));
+      const req = db.requests.find((x) => x.status === 'pending' && sameTitle(x, kind, providerIds));
       return {
         kind, name: String(r.Name || '').slice(0, 200), year: r.ProductionYear || null, overview: String(r.Overview || '').slice(0, 600),
         poster: safeUrl(r.ImageUrl), providerIds, itemId: hit?.id || null, request: req ? requestOut(req, me, nameOf) : null,
@@ -488,7 +498,7 @@ const routes = [
     const list = await users().catch(() => []);
     const nameOf = (id) => list.find((u) => u.id === id)?.name || 'Alguien';
     const order = { pending: 0, done: 1, declined: 2 };
-    return [...db.requests]
+    return db.requests.filter((r) => visibleTo(r, me))
       .sort((a, b) => (order[a.status] - order[b.status]) || String(b.doneAt || b.at).localeCompare(String(a.doneAt || a.at)))
       .map((r) => requestOut(r, me, nameOf));
   }],
@@ -531,21 +541,33 @@ const routes = [
     const before = r.status;
     r.status = body.status;
     r.reply = String(body.reply || '').trim().slice(0, 280);
-    if (body.status === 'done') r.doneAt = new Date().toISOString();
+    if (body.status === 'done') {
+      r.doneAt = new Date().toISOString();
+      r.itemId ||= inLibrary(await library().catch(() => new Map()), r.kind, r.providerIds)?.id;
+    } else { delete r.doneAt; delete r.itemId; }
     r.seen = {};
+    delete r.removed;
+    delete r.hiddenFor;
     save();
     if (r.status !== before && r.status !== 'pending') tellAnswer(r, me.id);
     const list = await users().catch(() => []);
     return requestOut(r, me, (uid) => list.find((u) => u.id === uid)?.name || 'Alguien');
   }],
 
-  // Taking a request back: whoever asked (the next one keeps it if others asked too), or the administrator.
+  // Taking a waiting request back: whoever asked (the next one keeps it if others asked too), or the
+  // administrator. One already answered is taken off the page (see purgeRequests).
   ['DELETE', /^\/api\/requests\/([^/]+)$/, (me, [id]) => {
     const i = db.requests.findIndex((x) => x.id === id);
     if (i < 0) throw Object.assign(new Error('No existe'), { status: 404 });
     const r = db.requests[i];
+    if (r.status !== 'pending') {
+      if (me.admin) r.removed = true;
+      (r.hiddenFor ||= {})[me.id] = true;
+      purgeRequests();
+      save();
+      return { ok: true };
+    }
     if (!me.admin && !askers(r).includes(me.id)) throw Object.assign(new Error('Esa petición no es tuya'), { status: 403 });
-    if (!me.admin && r.status !== 'pending') throw Object.assign(new Error('Esa petición ya está resuelta'), { status: 409 });
     const left = askers(r).filter((u) => u !== me.id);
     if (me.admin && !askers(r).includes(me.id)) db.requests.splice(i, 1);
     else if (left.length) { r.by = left[0]; r.also = left.slice(1); r.notes = (r.notes || []).filter((n) => n.from !== me.id); }
@@ -557,7 +579,7 @@ const routes = [
   // "Ya está": the notice that a request arrived (or was turned down) has been shown.
   ['POST', /^\/api\/requests\/([^/]+)\/seen$/, (me, [id]) => {
     const r = db.requests.find((x) => x.id === id);
-    if (r) { (r.seen ||= {})[me.id] = true; save(); }
+    if (r) { (r.seen ||= {})[me.id] = true; purgeRequests(); save(); }
     return { ok: true };
   }],
 
@@ -567,7 +589,7 @@ const routes = [
     if (url.searchParams.get('quick') !== '1') await settleRequests().catch(() => {});
     const list = await users().catch(() => []);
     const nameOf = (id) => list.find((u) => u.id === id)?.name || 'Alguien';
-    const answered = db.requests.filter((r) => r.status !== 'pending' && askers(r).includes(me.id) && !r.seen?.[me.id]);
+    const answered = db.requests.filter((r) => r.status !== 'pending' && askers(r).includes(me.id) && !r.seen?.[me.id] && !r.hiddenFor?.[me.id]);
     return {
       // My requests that arrived or were turned down, not yet told; and, for the administrator, what's waiting.
       requestsAnswered: answered.map((r) => ({ id: r.id, name: r.name, kind: r.kind, status: r.status, itemId: r.itemId || null, reply: r.reply || '' })),

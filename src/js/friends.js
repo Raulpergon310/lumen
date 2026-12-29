@@ -241,7 +241,8 @@ export async function openRecommend(item) {
 }
 
 // What's waiting to be watched: friends' recommendations (grouped by title) and "tengo que verla".
-// Titles you've already watched drop off both lists by themselves (and are cleared on the service).
+// What you watch drops off both lists by itself (and is cleared on the service). A title saved after
+// having seen it stays on yours: it's there to be watched again.
 export async function loadPending() {
   const inbox = await social.inbox();
   const ids = [...new Set([...inbox.recommendations.map((r) => r.itemId), ...inbox.watchlist.map((w) => w.itemId)])];
@@ -249,6 +250,7 @@ export async function loadPending() {
   const r = await ctx.api.items({ Ids: ids.join(','), Recursive: true });
   const byId = new Map((r.Items || []).map((i) => [i.Id.replace(/-/g, '').toLowerCase(), i]));
   const played = (id) => byId.get(id)?.UserData?.Played;
+  const playedSince = (id, at) => played(id) && Date.parse(byId.get(id).UserData.LastPlayedDate || 0) > Date.parse(at);
 
   const recs = [];
   const recOf = new Map();
@@ -264,7 +266,7 @@ export async function loadPending() {
   }
   const list = [];
   for (const w of inbox.watchlist) {
-    if (played(w.itemId)) { social.watchlist(w.itemId, false).catch(() => {}); continue; }
+    if (playedSince(w.itemId, w.at)) { social.watchlist(w.itemId, false).catch(() => {}); continue; }
     const it = byId.get(w.itemId);
     if (it) list.push({ item: it, at: w.at });
   }
