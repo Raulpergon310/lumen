@@ -19,12 +19,15 @@ const svg = (w, h, box, body) => `<svg xmlns="http://www.w3.org/2000/svg" width=
 // Small sizes get a thicker stroke: at 80 px the fine one looks thin from the sofa.
 const icon = (size, stroke = 32) => svg(size, size, '0 0 512 512',
   `<rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)"/>${neon(L, stroke)}`);
+// Browser tab, drawn at 16-32 px: no margin around it and a much thicker stroke.
+const favicon = svg(64, 64, '24 24 464 464', `<rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)"/>${neon(L, 56)}`);
 const banner = svg(320, 180, '0 0 320 180',
   `<rect width="320" height="180" fill="url(#bg)"/><g transform="translate(22 32) scale(.224)">${neon(WORD, 30)}</g>`);
 const bare = (d, box) => svg(...box.split(' ').slice(2), box, neon(d, 30));
 
 const pngs = [
   ['build/icon.png', 512, 512, icon(512)],
+  ['src/favicon.png', 64, 64, favicon],
   ['webos/icon.png', 80, 80, icon(80, 38)],
   ['webos/largeIcon.png', 130, 130, icon(130, 36)],
   ['android/res/mipmap-xhdpi/ic_launcher.png', 96, 96, icon(96, 38)],

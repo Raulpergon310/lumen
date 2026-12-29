@@ -18,6 +18,7 @@ copyApp(app, { version: pkg.version, repo });
 const fill = (s) => s.replaceAll('{{REPO}}', repo).replaceAll('{{VERSION}}', pkg.version);
 fs.writeFileSync(path.join(out, 'index.html'), fill(fs.readFileSync(path.join(root, 'web/index.html'), 'utf8')));
 fs.copyFileSync(path.join(root, 'build/icon.png'), path.join(out, 'icon.png'));
+fs.copyFileSync(path.join(root, 'src/favicon.png'), path.join(out, 'favicon.png'));
 fs.copyFileSync(path.join(root, 'build/icon.png'), path.join(app, 'icon.png')); // home screen and notices
 const apk = `https://github.com/${repo}/releases/latest/download/Lumen-tv.apk`;
 fs.mkdirSync(path.join(out, 'tv'), { recursive: true });
