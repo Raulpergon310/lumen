@@ -484,7 +484,7 @@ class Player {
     // Chromium refuses the second reader while the first is still loading.
     const audioUrl = `${url}${url.includes('?') ? '&' : '?'}lumenAudio=1`;
     const mix = store.get('audioMix', 'dialog');
-    const soft = (this.soft = new SoftAudio(this.video, { url: audioUrl, ordinal, mix, log, onError: failed }));
+    const soft = (this.soft = new SoftAudio(this.video, { url: audioUrl, ordinal, mix, bitrate: ms.Bitrate, log, onError: failed }));
     soft.start().catch(failed);
   }
 

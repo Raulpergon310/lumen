@@ -3,6 +3,12 @@
 // file's audio track, decodes it here (WebAssembly) and plays it through Web Audio, following the
 // video's clock. Nothing is converted on the server, so playback starts as fast as a direct play.
 const AHEAD = 10; // seconds of sound kept scheduled ahead of the picture (rides out short network drops)
+const CACHE = 128 * 1024 * 1024; // of the file, kept in memory by the sound's reader
+const RESERVE = 60; // seconds of the file read ahead for the sound (less when the cache can't hold them)
+const NO_DATA = 6000; // ms a connection may go without delivering anything before it is replaced
+const SLOW_WINDOW = 4000; // ms of reading over which a connection's speed is judged
+const SILENCE = 10; // seconds without sound while the picture plays: the next best player takes over
+const START_LIMIT = 25000; // ms for the sound to be ready to play
 const HARD_RESYNC = 0.25; // further off than this: start the sound again at the picture's position
 const DEADBAND = 0.012;
 const MAX_NUDGE = 0.02; // the picture's speed is nudged by at most 2 % to stay on the sound
@@ -81,7 +87,12 @@ export function softAudioSupported() {
 
 export class SoftAudio {
   // ordinal: position of the wanted track among the file's audio tracks (0 = first).
-  constructor(video, { url, ordinal = 0, mix = 'standard', onError, log = () => {} }) {
+  // bitrate: of the whole file, in bits per second; tells a choked connection from a merely busy one.
+  constructor(video, { url, ordinal = 0, mix = 'standard', bitrate = 0, onError, log = () => {} }) {
+    this.byteRate = bitrate / 8;
+    this.reserve = this.byteRate ? Math.max(AHEAD, Math.min(RESERVE, (CACHE * 0.6) / this.byteRate)) : AHEAD;
+    this.slowWindow = SLOW_WINDOW;
+    this.silence = 0;
     this.mix = mix;
     this.video = video;
     this.url = url;
@@ -96,13 +107,17 @@ export class SoftAudio {
   }
 
   async start() {
+    this.startTimer = setTimeout(() => {
+      if (!this.ready && !this.closed) this.onError?.(new Error('el sonido no llega'));
+    }, START_LIMIT);
     const mb = await loadLibs();
     if (this.closed) return;
     this.input = new mb.Input({
       // Kept out of the browser's cache: while the <video> is loading the same file, a second reader
       // going through the cache is refused ("Failed to fetch"). A hiccup is retried a few times.
       source: new mb.UrlSource(this.url, {
-        maxCacheSize: 48 * 1024 * 1024,
+        maxCacheSize: CACHE,
+        fetchFn: (url, init) => this.steadyFetch(url, init),
         requestInit: { cache: 'no-store' },
         // In seconds, not milliseconds. Gives up after some 10 s, when the next best player takes over.
         getRetryDelay: (attempts) => (attempts <= 7 ? Math.min(2, 0.25 * 2 ** (attempts - 1)) : null),
@@ -115,6 +130,7 @@ export class SoftAudio {
     if (!(await track.canDecode())) throw new Error(`audio ${track.codec || 'desconocido'} no decodificable`);
     if (this.closed) return;
     this.sink = new mb.AudioBufferSink(track);
+    this.packets = new mb.EncodedPacketSink(track);
 
     const Ctx = window.AudioContext || window.webkitAudioContext;
     this.ctx = new Ctx({ latencyHint: 'playback', sampleRate: track.sampleRate || undefined });
@@ -144,6 +160,77 @@ export class SoftAudio {
     if (!v.paused && v.readyState >= 3 && !v.seeking) this.run();
   }
 
+  // fetch() that gives up on a connection that has stopped delivering, or that is too slow to keep up
+  // while others on the same line are fine (it happens after a moment of congestion, and can last
+  // minutes). The reader then carries on from the same byte over a new connection.
+  async steadyFetch(url, init = {}) {
+    const ac = new AbortController();
+    if (init.signal?.aborted) ac.abort();
+    else init.signal?.addEventListener('abort', () => ac.abort(), { once: true });
+    const noAnswer = setTimeout(() => ac.abort(), NO_DATA);
+    let res;
+    try {
+      res = await fetch(url, { ...init, signal: ac.signal });
+    } finally {
+      clearTimeout(noAnswer);
+    }
+    if (!res.body) return res;
+    const reader = res.body.getReader();
+    let waited = 0;
+    let got = 0;
+    const body = new ReadableStream({
+      pull: async (out) => {
+        let timer;
+        try {
+          const asked = performance.now();
+          const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('conexión parada')), NO_DATA); });
+          const { done, value } = await Promise.race([reader.read(), late]);
+          if (done) return out.close();
+          // Only the time spent waiting for data counts: with the reserve full, nobody is reading.
+          waited += performance.now() - asked;
+          got += value.length;
+          if (waited >= this.slowWindow) {
+            const slow = got / (waited / 1000) < this.byteRate * 1.1;
+            waited = 0;
+            got = 0;
+            if (slow && this.runningShort()) {
+              // If the line itself is slow, a new connection won't help: each one is given longer.
+              this.slowWindow = Math.min(32000, this.slowWindow * 2);
+              throw new Error('conexión demasiado lenta');
+            }
+            if (!slow) this.slowWindow = SLOW_WINDOW;
+          }
+          out.enqueue(value);
+        } catch (e) {
+          if (!ac.signal.aborted) this.log(`soft audio: ${e.message}, se abre otra`);
+          ac.abort();
+          throw e;
+        } finally {
+          clearTimeout(timer);
+        }
+      },
+      cancel: () => ac.abort(),
+    }, { highWaterMark: 0 });
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  }
+
+  runningShort() {
+    return !this.ready || (this.readTo ?? 0) - this.video.currentTime < Math.min(20, this.reserve * 0.6);
+  }
+
+  // Reads the file well ahead of the sound being decoded, so that it waits in the reader's cache: the
+  // picture has close to a minute in hand, and the sound must last as long when the network drops.
+  async readAhead(gen, from) {
+    try {
+      let p = (await this.packets.getPacket(from)) || (await this.packets.getFirstPacket());
+      while (p && gen === this.gen) {
+        this.readTo = p.timestamp;
+        while (gen === this.gen && p.timestamp - this.video.currentTime > this.reserve) await sleep(500);
+        if (gen === this.gen) p = await this.packets.getNextPacket(p);
+      }
+    } catch {} // the sound's own reading meets the same error and deals with it
+  }
+
   applyVolume() {
     const v = this.video;
     if (this.gain) this.gain.gain.value = v.muted ? 0 : v.volume;
@@ -161,6 +248,7 @@ export class SoftAudio {
   halt() {
     this.gen++;
     this.running = false;
+    this.soundEnd = 0;
     for (const n of this.nodes) { try { n.stop(); } catch {} }
     this.nodes.clear();
     this.setRate(1);
@@ -193,6 +281,9 @@ export class SoftAudio {
       this.err = 0;
       this.off = 0;
       this.running = true;
+      this.finished = false;
+      this.readTo = v.currentTime;
+      this.readAhead(gen, v.currentTime);
       // Read once: the browser's estimate wobbles, and applying it anew to each 32 ms piece would leave
       // tiny holes and overlaps between them.
       const latency = this.latency();
@@ -212,9 +303,11 @@ export class SoftAudio {
           if (when >= now) node.start(when);
           else node.start(now, now - when);
           this.nodes.add(node);
+          this.soundEnd = when + duration;
         }
         while (gen === this.gen && timestamp - this.audioPos() > AHEAD) await sleep(150);
       }
+      if (gen === this.gen) this.finished = true;
     } catch (e) {
       if (gen !== this.gen || this.closed) return;
       this.log(`soft audio: ${e.message}`);
@@ -226,7 +319,17 @@ export class SoftAudio {
   // The picture's speed is nudged imperceptibly to stay on the sound; a big gap restarts the sound.
   follow() {
     const v = this.video;
+    const at = performance.now();
+    const elapsed = Math.min(2, (at - (this.lastLook ?? at)) / 1000);
+    this.lastLook = at;
     if (!this.running || v.paused || v.seeking || v.readyState < 3) return;
+    // The picture goes on but the sound has run dry.
+    this.silence = this.finished || this.soundEnd > this.ctx.currentTime ? 0 : this.silence + elapsed;
+    if (this.silence > SILENCE) {
+      this.silence = 0;
+      this.onError?.(new Error('el sonido no llega'));
+      return;
+    }
     const raw = v.currentTime - this.audioPos();
     this.err = this.err * 0.8 + raw * 0.2;
     // Two readings in a row: a single odd one (the picture's clock hiccups when it starts) is ignored.
@@ -256,6 +359,7 @@ export class SoftAudio {
     this.closed = true;
     this.halt();
     clearInterval(this.watch);
+    clearTimeout(this.startTimer);
     for (const off of this.offs || []) off();
     try { this.input?.dispose(); } catch {}
     this.ctx?.close().catch(() => {});
