@@ -125,10 +125,10 @@ export async function libraryView({ params: [id], query = {} }) {
   const countrySelect = h('select', { class: 'select', 'aria-label': 'País', onchange: (e) => { country = e.target.value; reset(); } });
   const fillCountries = (list) => {
     countrySelect.replaceChildren(h('option', { value: '' }, 'Todos los países'),
-      ...list.map((c) => h('option', { value: c, selected: c === country }, c)));
+      ...list.map(([c, n]) => h('option', { value: c, selected: c === country }, n ? `${c} (${n})` : c)));
     countrySelect.hidden = !list.length;
   };
-  fillCountries(country ? [country] : []);
+  fillCountries(country ? [[country]] : []);
   const filterPills = h('div', { class: 'pills small' }, FILTERS.map(([value, label]) =>
     h('button', {
       class: `pill ${value === filter ? 'active' : ''}`,
@@ -155,17 +155,20 @@ export async function libraryView({ params: [id], query = {} }) {
   io.observe(sentinel);
   // The countries there are, once the first titles are in.
   loadMore().then(() => (type === 'Movie' || type === 'Series' ? libraryCountries(id, type, genre) : []))
-    .then((list) => { if (list.length > 1 || country) fillCountries(country && !list.includes(country) ? [country, ...list] : list); })
+    .then((list) => { if (list.length > 1 || country) fillCountries(country && !list.some(([c]) => c === country) ? [[country], ...list] : list); })
     .catch(() => {});
 
   return { node: page, cleanup: () => io.disconnect() };
 }
 
+// [country, how many titles], only those there are titles from.
 async function libraryCountries(id, type, genre) {
   const r = await ctx.api.items({
     ParentId: id, IncludeItemTypes: type, Recursive: true, GenreIds: genre, ...BARE,
   });
-  return [...new Set((r.Items || []).flatMap(countriesOf))].sort((a, b) => a.localeCompare(b, 'es'));
+  const count = new Map();
+  for (const i of r.Items || []) for (const c of countriesOf(i)) count.set(c, (count.get(c) || 0) + 1);
+  return [...count].sort((a, b) => a[0].localeCompare(b[0], 'es'));
 }
 
 function libTabs(id, active) {

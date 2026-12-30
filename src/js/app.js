@@ -14,6 +14,7 @@ import { personView } from './views/person.js';
 import { settingsView } from './views/settings.js';
 import { panelView } from './views/panel.js';
 import { pendingView } from './views/pending.js';
+import { exploreView } from './views/explore.js';
 import { noticesView } from './views/notices.js';
 import { requestsView } from './views/requests.js';
 import { playbackPlan } from './compat.js';
@@ -37,6 +38,7 @@ const routes = [
   [/^\/pending$/, pendingView],
   [/^\/requests$/, requestsView],
   [/^\/notices$/, noticesView],
+  [/^\/explore$/, exploreView],
 ];
 
 // ---------- errors never leave a blank screen ----------

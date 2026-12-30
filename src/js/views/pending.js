@@ -3,16 +3,16 @@
 // below it two rows: your "Tengo que verla" list and what friends have recommended to you, each card
 // with a way to take it off. Needs the friends service.
 import { h, toast, button } from '../ui.js';
-import { ctx } from '../context.js';
+import { ctx, canEditMedia } from '../context.js';
 import { icons } from '../icons.js';
 import { posterCard, thumbCard, rowOf } from '../cards.js';
 import { backdropSrc, logoImage, progressOf } from '../media.js';
 import { configured, waitForSocial, social } from '../social.js';
 import { metaLine } from './home.js';
 
-// Por ver | Peticiones: the two halves of the Pendientes tab, on top of both pages.
+// Por ver | Peticiones | Explorar (only for whoever looks after the library): the parts of the Pendientes tab.
 export const pendingSwitch = (active) => h('nav', { class: 'wv-segs pending-switch', 'aria-label': 'Pendientes' },
-  [['pending', 'Por ver'], ['requests', 'Peticiones']].map(([k, label]) =>
+  [['pending', 'Por ver'], ['requests', 'Peticiones'], ...(canEditMedia() ? [['explore', 'Explorar']] : [])].map(([k, label]) =>
     h('a', { class: `wv-seg ${active === k ? 'on' : ''}`, href: `#/${k}`, 'aria-current': active === k ? 'page' : null }, label)));
 const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
 

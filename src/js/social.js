@@ -167,6 +167,8 @@ export const social = {
   me: () => call('GET', '/api/me'),
   // Requests for films and series that aren't on the server.
   catalog: (q, kind) => call('GET', `/api/catalog?q=${encodeURIComponent(q)}&kind=${kind}`),
+  explore: (list, kind, page = 1) => call('GET', `/api/explore?list=${list}&kind=${kind}&page=${page}`),
+  exploreTitle: (kind, id) => call('GET', `/api/explore/${kind}/${id}`),
   requests: () => call('GET', '/api/requests'),
   request: (body) => call('POST', '/api/requests', body),
   answerRequest: (id, body) => call('PUT', `/api/requests/${id}`, body),

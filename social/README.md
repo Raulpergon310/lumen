@@ -18,10 +18,12 @@ Un servicio pequeño que se instala junto a Jellyfin y le da a Lumen lo que Jell
   alguien pide un título. Llegan aunque Lumen esté cerrado. Solo de lo que ese usuario puede ver, y agrupados (una temporada entera es un
   aviso). Se mira cada 5 minutos y se espera a que termine la copia, así que tardan unos 5–10 minutos. Hace falta que
   el servicio esté publicado por https. En iPhone y iPad hay que añadir antes Lumen a la pantalla de inicio.
+- **Avisos de lo que se quita**: cuando se borra una película o una serie entera, se avisa a quienes podían verla.
+  Se comprueba dos veces, así que tarda unos 10–20 minutos desde que Jellyfin la quita de la biblioteca.
 - **Privacidad**: cada usuario puede elegir en Ajustes no aparecer en «quién la ha visto».
 
-Gasta muy poco: unos 30–50 MB de memoria y casi nada de procesador. Los datos van en la carpeta `data`: `data.json` y, para
-los avisos, `push.json` (guarda la clave con la que se firman: si se borra, hay que volver a activarlos).
+Gasta muy poco: unos 30–50 MB de memoria y casi nada de procesador. Los datos van en la carpeta `data`: `data.json`,
+`removed.json` (los títulos que hay, para saber cuáles se quitan) y, para los avisos, `push.json` (guarda la clave con la que se firman: si se borra, hay que volver a activarlos).
 
 ## Instalación con Docker (NAS)
 
@@ -46,6 +48,8 @@ JELLYFIN_URL=http://localhost:8096 JELLYFIN_API_KEY=tu-clave node server.js
 | --- | --- | --- |
 | `JELLYFIN_URL` | `http://localhost:8096` | Dónde está Jellyfin |
 | `JELLYFIN_API_KEY` | (obligatoria) | Clave API de Jellyfin; nunca sale del servidor |
+| `TMDB_API_KEY` | (vacía) | Para «Explorar»: clave gratuita de themoviedb.org → Ajustes → API. También vale guardarla en el archivo `data/tmdb-key`, sin reiniciar |
+| `EXPLORE_USERS` | `raul` | Quién ve «Explorar», separados por comas |
 | `PORT` | `8097` | Puerto del servicio |
 | `DATA_DIR` | `./data` | Carpeta donde se guardan los datos |
 | `PUBLIC_URL` | (vacía) | Dirección https desde fuera. Un dispositivo que encuentra el servicio en casa aprende esta y la usa cuando sale |

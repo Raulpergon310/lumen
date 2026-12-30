@@ -45,7 +45,7 @@ export function renderNav(nav) {
       h('a', { href: '#/home', dataset: { path: '/home' } }, 'Inicio'),
       libs.map((v) => h('a', { href: `#/library/${v.Id}`, dataset: { path: `/library/${v.Id}` } }, v.Name)),
       // Pendientes (your list, friends' tips and Peticiones) is always a tab of its own, the last one.
-      h('a', { href: '#/pending', dataset: { path: '/pending', also: '/requests' } }, 'Pendientes')),
+      h('a', { href: '#/pending', dataset: { path: '/pending', also: '/requests /explore' } }, 'Pendientes')),
     h('div', { class: 'nav-right' },
       h('a', { class: 'icon-btn', href: '#/search', title: 'Buscar', dataset: { path: '/search' }, html: icons.search }),
       h('a', { class: 'icon-btn bell', href: '#/notices', dataset: { path: '/notices' }, html: icons.bell }),
@@ -75,7 +75,7 @@ function renderTabbar(nav, libs) {
   nav.after(h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Secciones' },
     tab('/home', icons.home, 'Inicio'),
     barLibs(libs).shown.map((v) => tab(`/library/${v.Id}`, libIcon(v), v.Name)),
-    tab('/pending', icons.bookmark, 'Pendientes', '/requests'),
+    tab('/pending', icons.bookmark, 'Pendientes', '/requests /explore'),
     tab('/search', icons.search, 'Buscar')));
 }
 
@@ -113,6 +113,6 @@ export function updateNav(nav, path) {
   if (path === '/home' && lastPath !== path) lightLogo(nav);
   lastPath = path;
   for (const a of document.querySelectorAll('#nav [data-path], #tabbar [data-path]')) {
-    a.classList.toggle('active', a.dataset.path === path || (!!a.dataset.also && a.dataset.also === path));
+    a.classList.toggle('active', a.dataset.path === path || (a.dataset.also || '').split(' ').includes(path));
   }
 }

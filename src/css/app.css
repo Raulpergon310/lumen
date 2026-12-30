@@ -360,7 +360,8 @@ button, a, input, select, label, .no-drag { -webkit-app-region: no-drag; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23aaa' stroke-width='3'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 12px center;
 }
-.select option { background: #1c1c21; }
+/* Its own colour: with the remote on it the select turns black on white, and the open list took the black. */
+.select option { background: #1c1c21; color: #f5f5f7; }
 .grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 11.5vw, 190px), 1fr));
   gap: 30px 20px; padding: 0 var(--pad);
@@ -1065,7 +1066,7 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .req-empty { margin: 30px var(--pad) 0; }
 .req-sheet-info { display: flex; gap: 16px; align-items: flex-start; }
 .req-sheet-poster { width: 96px; aspect-ratio: 2 / 3; border-radius: var(--radius-sm); overflow: hidden; flex: none; }
-.req-sheet-overview { margin: 0; font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
+.req-sheet-overview { margin-top: 0; margin-bottom: 0; font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
 .panel-tile-link { display: grid; }
 .panel-tile-link .panel-tile { transition: background 0.2s, transform 0.2s var(--ease); }
 .panel-tile-link:hover .panel-tile, .panel-tile-link:focus-visible .panel-tile { background: var(--surface-2); transform: translateY(-2px); }
@@ -1082,6 +1083,7 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .notice-card .icon-btn { flex: none; font-size: 22px; line-height: 1; }
 /* The bell's page (js/views/notices.js) */
 .notices .lib-head { align-items: center; }
+.notice-tabs { margin: 0 var(--pad) 20px; }
 .notice-list { max-width: 860px; padding: 0 var(--pad); }
 .notice-row { display: flex; align-items: center; gap: 16px; padding: 12px 14px; margin-bottom: 8px; border-radius: 16px; background: var(--surface); outline: none; }
 a.notice-row:hover, .notice-row:focus-visible { background: var(--surface-2); }
@@ -1092,6 +1094,12 @@ a.notice-row:hover, .notice-row:focus-visible { background: var(--surface-2); }
 .notice-row.fresh .notice-icon { color: #ffc56b; }
 .notice-when { margin-top: 3px; color: var(--faint); }
 .tv .notice-row:focus { background: rgba(255, 255, 255, 0.2); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+/* Explorar (js/views/explore.js) */
+.explore-say { padding: 0 var(--pad); margin: 24px 0 0; }
+.explore-card, .explore-more { text-align: left; }
+.explore-more .card-art { display: grid; place-items: center; background: var(--surface); color: var(--muted); font-weight: 650; }
+.explore-facts { margin-top: 16px; font-size: 14px; line-height: 1.5; }
+.explore-facts p { margin: 0 0 6px; }
 .req-push { margin-top: 12px; }
 
 /* ---------- phones ---------- */

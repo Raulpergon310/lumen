@@ -13,11 +13,22 @@ const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
 const { createPush } = require('./push');
+const { createRemoved } = require('./removed');
 
-const VERSION = '1.5.2';
+const VERSION = '1.7.0';
 const PORT = Number(process.env.PORT) || 8097;
 const JELLYFIN_URL = String(process.env.JELLYFIN_URL || 'http://localhost:8096').replace(/\/+$/, '');
 const API_KEY = process.env.JELLYFIN_API_KEY || '';
+// Explorar (explore.js): who may use it, by user name.
+const EXPLORERS = (process.env.EXPLORE_USERS || 'raul').toLowerCase().split(',').map((x) => x.trim());
+// TMDB's key: from the environment, or from the file tmdb-key in DATA_DIR. Read each
+// time, so putting it there needs no restart.
+function tmdbKey() {
+  let key = process.env.TMDB_API_KEY || '';
+  if (!key) try { key = fs.readFileSync(path.join(DATA_DIR, 'tmdb-key'), 'utf8'); } catch {}
+  return key.replace(/[^\w.-]/g, '');
+}
+const explore = require('./explore').createExplore({ key: tmdbKey, base: process.env.TMDB_URL || undefined });
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
 // The address friends use from outside (https). Lumen learns it from /api/ping, so a device that has
@@ -162,6 +173,10 @@ function pickIds(pids) {
 const idKeys = (pids) => Object.entries(pickIds(pids)).map(([k, v]) => `${k.toLowerCase()}:${v.toLowerCase()}`);
 const safeUrl = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]{1,500}$/.test(u) ? u : null);
 
+function onlyExplorers(me) {
+  if (!EXPLORERS.includes(String(me.name).trim().toLowerCase())) throw Object.assign(new Error('Explorar no está disponible para este usuario'), { status: 403 });
+}
+
 // Every film and series on the server by provider id, refreshed every few minutes.
 function library() {
   return cached(libCache, 'all', 3 * 60 * 1000, async () => {
@@ -241,6 +256,14 @@ const push = createPush({
   beforeNews: async () => { libCache.clear(); await Promise.all((await settleRequests()) || []); },
   // Who runs this, for the browser makers' push services: an address, never a person's data.
   contact: /^https:/i.test(PUBLIC_URL) ? PUBLIC_URL : 'https://raulpergon310.github.io/lumen/',
+});
+
+// ---------- films and series taken off the server (removed.js) ----------
+const removed = createRemoved({
+  dataDir: DATA_DIR,
+  users,
+  titlesFor: async (userId) => (await jf(`/Items?userId=${userId}&Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProviderIds&EnableImages=false&EnableUserData=false`, API_KEY, 60000)).Items || [],
+  notify: push.notify,
 });
 
 // ---------- HTTP ----------
@@ -492,6 +515,19 @@ const routes = [
     }).filter((r) => r.name && Object.keys(r.providerIds).length);
   }],
 
+  // Titles that aren't on the server: ?list=trending&kind=Movie|Series&page=1, and one of them in detail.
+  ['GET', /^\/api\/explore$/, async (me, _m, _b, url) => {
+    onlyExplorers(me);
+    const kind = url.searchParams.get('kind') === 'Series' ? 'Series' : 'Movie';
+    const page = Math.min(500, Math.max(1, Number.parseInt(url.searchParams.get('page'), 10) || 1));
+    // Without the library everything would look missing: better to say it isn't answering.
+    const lib = await library().catch(() => { throw Object.assign(new Error('Jellyfin no responde'), { status: 502 }); });
+    const r = await explore.list(String(url.searchParams.get('list') || 'trending'), kind, page, (k, ids) => !!inLibrary(lib, k, ids));
+    for (const t of r.items) t.wanted = db.requests.some((x) => x.status === 'pending' && sameTitle(x, kind, t.providerIds));
+    return r;
+  }],
+  ['GET', /^\/api\/explore\/(Movie|Series)\/(\d{1,9})$/, (me, [kind, id]) => { onlyExplorers(me); return explore.title(kind, id); }],
+
   // Everyone's requests (it's a small group of friends): pending first, then the ones already here.
   ['GET', /^\/api\/requests$/, async (me) => {
     await settleRequests();
@@ -594,6 +630,8 @@ const routes = [
       // My requests that arrived or were turned down, not yet told; and, for the administrator, what's waiting.
       requestsAnswered: answered.map((r) => ({ id: r.id, name: r.name, kind: r.kind, status: r.status, itemId: r.itemId || null, reply: r.reply || '' })),
       requestsPending: me.admin ? db.requests.filter((r) => r.status === 'pending').map((r) => ({ id: r.id, name: r.name, at: r.at, by: nameOf(r.by) })) : [],
+      // Taken off the server in the last month; each device remembers which ones it has already told.
+      removed: removed.forUser(me.id),
       recommendations: db.recs.filter((r) => r.to === me.id && !r.dismissed).sort((a, b) => b.at.localeCompare(a.at))
         .map((r) => ({ id: r.id, itemId: r.itemId, from: { id: r.from, name: nameOf(r.from) }, note: r.note, at: r.at })),
       watchlist: Object.entries(db.watchlist[me.id] || {}).sort((a, b) => b[1].localeCompare(a[1])).map(([itemId, at]) => ({ itemId, at })),
@@ -636,4 +674,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 push.start();
+removed.start();
 server.listen(PORT, () => console.log(`Lumen social ${VERSION} en el puerto ${PORT} · Jellyfin: ${JELLYFIN_URL} · datos: ${DATA_FILE}`));

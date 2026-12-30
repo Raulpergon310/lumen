@@ -24,5 +24,10 @@ const ES = {
 };
 
 export const countryName = (c) => ES[c] || c;
-// The countries of a title, once each.
-export const countriesOf = (item) => [...new Set((item.ProductionLocations || []).map((c) => countryName(c.trim())).filter(Boolean))];
+// Where a title is from. Co-productions list every country that put money in, the main one first: only that
+// one counts. Some lists come in alphabetical order instead, which says nothing: then they all count.
+export function countriesOf(item) {
+  const all = (item.ProductionLocations || []).map((c) => c.trim()).filter(Boolean);
+  const alphabetical = all.every((c, i) => !i || all[i - 1] <= c);
+  return [...new Set((alphabetical ? all : all.slice(0, 1)).map(countryName))];
+}
