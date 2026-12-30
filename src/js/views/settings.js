@@ -118,6 +118,14 @@ function privacySetting() {
   return row;
 }
 
+// Notices inside the app (notices.js), on every device.
+function noticesSetting() {
+  const el = toggle('notices', true, 'Mostrar avisos dentro de la app', 'Lo nuevo y lo que se quita del servidor, recomendaciones y peticiones. Salen arriba a la derecha mientras usas Lumen, nunca encima de lo que estés viendo.');
+  const input = el.querySelector('input');
+  input.addEventListener('change', () => import('../notices.js').then((m) => m.setNotices(input.checked)));
+  return el;
+}
+
 // Notices of new films and episodes (push.js). Only in the web version, and only when the friends
 // service can send them.
 function pushSetting() {
@@ -128,7 +136,7 @@ function pushSetting() {
   const row = h('label', { class: 'setting' },
     h('span', { class: 'setting-text' }, h('span', null, 'Avisarme cuando haya algo nuevo'), hint),
     h('span', { class: 'switch' }, input, h('span', { class: 'switch-ui' })));
-  const section = h('section', { class: 'settings-group', hidden: true }, h('h2', null, 'Avisos'), row);
+  const section = h('section', { class: 'settings-group', hidden: true }, h('h2', null, 'Avisos del navegador'), row);
   import('../push.js').then(async (m) => {
     if (m.needsHomeScreen()) {
       hint.textContent = 'En iPhone y iPad: pulsa Compartir → «Añadir a pantalla de inicio», abre Lumen desde ahí y vuelve a esta página para activarlos.';
@@ -228,6 +236,9 @@ export function settingsView() {
     window.LumenTV || document.documentElement.classList.contains('webos') ? null : h('section', { class: 'settings-group' },
       h('h2', null, 'Tele y mando'),
       tvModeSetting()),
+    h('section', { class: 'settings-group' },
+      h('h2', null, 'Avisos en Lumen'),
+      noticesSetting()),
     pushSetting(),
     h('section', { class: 'settings-group' },
       h('h2', null, 'Temporadas nuevas'),

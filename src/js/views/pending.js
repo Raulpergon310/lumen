@@ -6,7 +6,7 @@ import { h, toast, button } from '../ui.js';
 import { ctx } from '../context.js';
 import { icons } from '../icons.js';
 import { posterCard, thumbCard, rowOf } from '../cards.js';
-import { backdropSrc, logoSrc, progressOf } from '../media.js';
+import { backdropSrc, logoImage, progressOf } from '../media.js';
 import { configured, waitForSocial, social } from '../social.js';
 import { metaLine } from './home.js';
 
@@ -168,7 +168,7 @@ function featureHero() {
       old.forEach((l) => l.classList.remove('active'));
     }
 
-    const logo = logoSrc(api, item);
+    const title = () => h('h2', { class: 'hero-title' }, item.Name);
     const pct = progressOf(item);
     const isList = entry.kind === 'list';
     const note = entry.notes?.[0];
@@ -176,7 +176,7 @@ function featureHero() {
       h('div', { class: 'pending-eyebrow' },
         h('span', { html: isList ? icons.bookmarkFill : icons.send }),
         isList ? 'En tu lista' : `Te la recomienda ${entry.from.join(' y ')}`),
-      logo ? h('img', { class: 'hero-logo', src: logo, alt: item.Name }) : h('h2', { class: 'hero-title' }, item.Name),
+      logoImage(api, item, 'hero-logo', [420, 150], title) || title(),
       h('div', { class: 'hero-meta' }, metaLine(item)),
       note ? h('p', { class: 'pending-quote' }, `«${note.note}»`, h('span', null, ` — ${note.from}`)) : null,
       item.Overview ? h('p', { class: 'hero-overview' }, item.Overview) : null,

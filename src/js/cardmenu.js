@@ -1,7 +1,7 @@
 // Press-and-hold (or right-click) menu for posters and thumbnails.
 import { h, toast } from './ui.js';
 import { icons } from './icons.js';
-import { ctx } from './context.js';
+import { ctx, canEditMedia } from './context.js';
 import { openImagePicker } from './images.js';
 
 const HOLD_MS = 450;
@@ -88,8 +88,8 @@ export function showCardMenu(item, [x, y]) {
       : null,
     entry(ud.IsFavorite ? 'heartFill' : 'heart', ud.IsFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos',
       run(async () => { await api.setFavorite(item.Id, !ud.IsFavorite); })),
-    entry('image', 'Cambiar póster', () => { closeMenu(); openImagePicker(item, { onChanged: () => ctx.refresh() }); }),
-    ['Movie', 'Series', 'BoxSet'].includes(item.Type)
+    canEditMedia() ? entry('image', 'Cambiar póster', () => { closeMenu(); openImagePicker(item, { onChanged: () => ctx.refresh() }); }) : null,
+    canEditMedia() && ['Movie', 'Series', 'BoxSet'].includes(item.Type)
       ? entry('search', 'Identificar', () => { closeMenu(); import('./identify.js').then((m) => m.openIdentify(item)); })
       : null);
 

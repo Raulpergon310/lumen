@@ -1063,7 +1063,15 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .panel-tile-link:hover .panel-tile, .panel-tile-link:focus-visible .panel-tile { background: var(--surface-2); transform: translateY(-2px); }
 
 .nav-badge { display: inline-block; min-width: 18px; margin-left: 7px; padding: 0 5px; border-radius: 99px; background: #ff453a; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
-.update-banner.notice { max-width: 560px; }
+/* Notices inside the app (js/notices.js) */
+.notice-card {
+  position: fixed; top: calc(var(--nav-h) + 12px); right: 24px; z-index: 120; display: flex; align-items: center; gap: 14px;
+  width: 440px; max-width: calc(100vw - 48px); padding: 12px 14px; border-radius: 16px;
+  background: rgb(36, 36, 42); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5); animation: fade 0.3s;
+}
+.notice-text { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.notice-card .notice-img { flex: none; width: 48px; height: 72px; border-radius: 8px; }
+.notice-card .icon-btn { flex: none; font-size: 22px; line-height: 1; }
 .req-push { margin-top: 12px; }
 
 /* ---------- phones ---------- */
@@ -1086,8 +1094,6 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
   .tabbar a.active .tabbar-icon svg { stroke-width: 2.5; }
   .tabbar a { position: relative; }
   .tabbar .nav-badge { position: absolute; top: 5px; left: 50%; margin-left: 5px; }
-  .update-banner.notice { flex-wrap: wrap; gap: 10px; }
-  .update-banner.notice > div { flex: 1 1 100%; }
   .tabbar-label { max-width: 100%; padding: 0 2px; font-size: 10.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .view { padding-bottom: var(--bar-h); }
   .page { padding-bottom: 32px; }

@@ -40,7 +40,21 @@
 .tv .hero-shade, .tv .detail-shade { will-change: auto; }
 .tv .page, .tv .fade-in, .tv .glass-card { -webkit-animation: none; animation: none; }
 
-/* webOS doesn't scroll the page itself: the content area scrolls instead (shims.js sends the app's
-   window scrolling to it). The bar and the player stay fixed above it. */
-#view { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow-x: hidden; overflow-y: auto; }
-#view::-webkit-scrollbar { display: none; width: 0; }
+/* webOS doesn't scroll the page itself: the page inside #view is moved as a layer, and so are the rows
+   (shims.js). The bar, on its own layer, and the player stay fixed above it. */
+#view { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; }
+.tv .row-track, .tv .episodes { position: relative; overflow: visible; }
+.nav { -webkit-transform: translateZ(0); }
+/* "Fixed" inside a moved layer moves with it: a screen-high box that shims.js holds in place. */
+.detail-backdrop { position: absolute; bottom: auto; height: 720px; }
+
+/* Moving between cards (measured on webOS 3.9): fading shadows and titles cost more than half of it. */
+.tv .card, .tv .card *, .tv .episode, .tv .episode *, .tv .person, .tv .person * { -webkit-transition: none; transition: none; }
+.tv .card-art::after { display: none; }
+.tv .card:focus .card-art, .tv .episode:focus .card-art { box-shadow: none; }
+/* Each row is its own layer: a card that grows repaints its row, not the page. */
+.tv .row { -webkit-transform: translateZ(0); }
+.tv .hero-layer { -webkit-transition: none; transition: none; }
+
+/* This browser doesn't clip a picture to its round frame while the frame grows: the picture is round itself. */
+.person-img img, .person-img .img-ph { border-radius: 50%; }

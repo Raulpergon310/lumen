@@ -68,7 +68,8 @@ function focusEl(el) {
 function reveal(el) {
   const track = el.matches(CARD) && el.parentElement.classList.contains('row-track') ? el.parentElement : null;
   if (track) {
-    const t = track.getBoundingClientRect();
+    // The box around the row, not the row: on old LG TVs the row itself is what moves (legacy/shims.js).
+    const t = track.parentElement.getBoundingClientRect();
     const c = el.getBoundingClientRect();
     const pad = 64;
     let dx = 0;

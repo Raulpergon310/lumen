@@ -8,7 +8,7 @@ import { playbackPlan, onlyAudioConverted, keepsOriginalPicture, transcodeReason
 import { chooseSubtitle, rememberSubtitle } from './subs.js';
 import { applySeriesAudio, rememberTrack } from './series-tracks.js';
 import { mpvAvailable, openMpv, probeSource } from './mpv-player.js';
-import { IS_TV, IS_TV_APP } from './tv.js';
+import { IS_TV, IS_TV_APP, IS_WEBOS } from './tv.js';
 import { SoftAudio } from './soft-audio.js';
 
 const TICKS = 1e7;
@@ -569,6 +569,7 @@ class Player {
   }
 
   async teardownStream() {
+    this.dropPendingSeek();
     clearTimeout(this.watchdog);
     clearTimeout(this.pictureTimer);
     this.picToken = null;
@@ -803,14 +804,29 @@ class Player {
   }
 
   seekTo(sec) {
+    this.dropPendingSeek();
     const d = this.duration();
     this.video.currentTime = Math.max(0, Math.min(d ? d - 0.5 : sec, sec));
     this.poke();
   }
 
   seekBy(delta) {
-    this.seekTo((this.video.currentTime || 0) + delta);
     this.flashIcon(delta < 0 ? icons.rewind : icons.forward);
+    if (!IS_WEBOS) { this.seekTo((this.video.currentTime || 0) + delta); return; }
+    // LG TVs: holding the key sent the TV's player several jumps a second, each one opening the file
+    // again somewhere else. The bar moves with every press; the film jumps once, when the presses stop.
+    const d = this.duration();
+    const to = (this.pendingSeek ?? (this.video.currentTime || 0)) + delta;
+    this.pendingSeek = Math.max(0, d ? Math.min(d - 0.5, to) : to);
+    clearTimeout(this.seekTimer);
+    this.seekTimer = setTimeout(() => { if (!this.closed && this.pendingSeek != null) this.seekTo(this.pendingSeek); }, 450);
+    this.onTime();
+    this.poke();
+  }
+
+  dropPendingSeek() {
+    clearTimeout(this.seekTimer);
+    this.pendingSeek = null;
   }
 
   setVolume(vol) {
@@ -900,13 +916,13 @@ class Player {
 
   // ---------- UI updates ----------
   onTime() {
-    const t = this.video.currentTime;
+    const t = this.pendingSeek ?? this.video.currentTime;
     const d = this.duration();
     if (!this.dragging) this.paintProgress(d ? t / d : 0);
     this.timeEl.textContent = fmtTime(t);
     this.durEl.textContent = fmtTime(d);
     this.endsEl.textContent = d ? fmtEndsAt(d - t) : '';
-    this.checkSegments(t, d);
+    if (this.pendingSeek == null) this.checkSegments(t, d);
   }
 
   paintProgress(ratio) {

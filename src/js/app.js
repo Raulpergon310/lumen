@@ -71,6 +71,7 @@ export function saveServer(entry) {
 export async function signOut({ forget = false } = {}) {
   const s = activeServer();
   await ctx.player?.close?.();
+  await import('./notices.js').then((m) => m.stopNotices()).catch(() => {});
   if (ctx.api) await import('./push.js').then((m) => m.forgetPush()).catch(() => {});
   if (ctx.api) await ctx.api.logout();
   if (s) {
@@ -192,8 +193,8 @@ async function start() {
   import('./social.js').then((m) => m.socialUrl()).then(() => refreshTracks()).catch(() => {});
   // Notices of new films and episodes (web only): renew them, or offer them once.
   setTimeout(() => import('./push.js').then((m) => m.initPush()).catch((e) => log(`avisos: ${e.message}`)), 6000);
-  // Friends' recommendations that arrived while the app was closed, and requests (these, while it's open too).
-  setTimeout(() => import('./friends.js').then((m) => m.notifyRecommendations().catch(() => {}).finally(() => m.watchRequests())).catch(() => {}), 2500);
+  // Notices inside the app: new titles, recommendations and requests, now and while it stays open.
+  setTimeout(() => import('./notices.js').then((m) => m.startNotices()).catch((e) => log(`avisos: ${e.message}`)), 2500);
 }
 
 // ---------- router ----------

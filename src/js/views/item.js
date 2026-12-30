@@ -1,8 +1,8 @@
 import { h, button, image, fmtRuntime, episodeLabel, toast, spinner } from '../ui.js';
 import { icons } from '../icons.js';
-import { ctx } from '../context.js';
+import { ctx, canEditMedia } from '../context.js';
 import { row, posterCard } from '../cards.js';
-import { backdropSrc, logoSrc, thumbSrc, progressOf, techBadges } from '../media.js';
+import { backdropSrc, logoImage, thumbSrc, progressOf, techBadges } from '../media.js';
 import { openImagePicker } from '../images.js';
 import { attachCardActions } from '../cardmenu.js';
 import { personCard } from './person.js';
@@ -65,7 +65,7 @@ export async function itemView({ params: [id], query, isStale }) {
 function renderHeader(header, item) {
   const api = ctx.api;
   const isEp = item.Type === 'Episode';
-  const logo = logoSrc(api, item);
+  const title = () => h('h1', { class: 'detail-title' }, item.Name);
   const ud = item.UserData || {};
   const pct = progressOf(item);
 
@@ -125,9 +125,10 @@ function renderHeader(header, item) {
       toast(e.message, 'error');
     }
   };
-  const imagesBtn = h('button', { class: 'round-btn', title: 'Cambiar póster e imágenes', html: icons.image, onclick: () => openImagePicker(item, { onChanged: () => ctx.refresh() }) });
-  actions.append(playedBtn, favBtn, imagesBtn);
-  if (['Movie', 'Series', 'BoxSet'].includes(item.Type)) {
+  const imagesBtn = canEditMedia() && h('button', { class: 'round-btn', title: 'Cambiar póster e imágenes', html: icons.image, onclick: () => openImagePicker(item, { onChanged: () => ctx.refresh() }) });
+  actions.append(playedBtn, favBtn);
+  if (imagesBtn) actions.append(imagesBtn);
+  if (canEditMedia() && ['Movie', 'Series', 'BoxSet'].includes(item.Type)) {
     actions.append(h('button', {
       class: 'round-btn', title: 'Identificar: corregir qué película o serie es', html: icons.search,
       onclick: () => import('../identify.js').then((m) => m.openIdentify(item)),
@@ -153,9 +154,7 @@ function renderHeader(header, item) {
 
   header.replaceChildren(h('div', { class: 'detail-info' },
     isEp && item.SeriesName ? h('a', { class: 'eyebrow-link', href: `#/item/${item.SeriesId}` }, item.SeriesName) : null,
-    logo && !isEp
-      ? h('img', { class: 'detail-logo', src: logo, alt: item.Name })
-      : h('h1', { class: 'detail-title' }, item.Name),
+    (!isEp && logoImage(api, item, 'detail-logo', [460, 170], title)) || title(),
     h('div', { class: 'detail-meta' }, meta.join('  ·  '), rating),
     h('div', { class: 'chips' }, techBadges(item).map((b) => h('span', { class: 'chip' }, b))),
     item.Taglines?.[0] ? h('p', { class: 'tagline' }, item.Taglines[0]) : null,

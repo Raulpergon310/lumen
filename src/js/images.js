@@ -2,7 +2,7 @@
 // providers, or upload one from the PC.
 import { h, button, spinner, toast } from './ui.js';
 import { icons } from './icons.js';
-import { ctx } from './context.js';
+import { ctx, canEditMedia } from './context.js';
 
 const TYPES = [
   ['Primary', 'Póster'],
@@ -12,6 +12,7 @@ const TYPES = [
 ];
 
 export function openImagePicker(item, { onChanged } = {}) {
+  if (!canEditMedia()) return;
   const api = ctx.api;
   let type = 'Primary';
   let changed = false;

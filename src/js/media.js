@@ -33,6 +33,43 @@ export function backdropSrc(api, item, width = 1920) {
   return null;
 }
 
+// A title's logo, or null when it has none. box: the most it takes up on screen (the CSS limits). It stays
+// invisible until it is whole; `title()` stands in while it is slow to come (the server prepares each size the
+// first time) and stays if it can't be loaded.
+// LG TVs shrink pictures badly: there it's asked for at the exact size, and as PNG (clean edges).
+const WEBOS = !!window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent);
+
+export function logoImage(api, item, cls, [w, ht], title) {
+  let src = logoSrc(api, item);
+  if (!src) return null;
+  if (WEBOS) {
+    const u = new URL(src);
+    u.searchParams.delete('fillWidth');
+    u.searchParams.set('maxWidth', Math.round(w * 1.5));
+    u.searchParams.set('maxHeight', Math.round(ht * 1.5));
+    u.searchParams.set('format', 'Png');
+    src = u.toString();
+  }
+  const img = document.createElement('img');
+  img.className = cls;
+  img.alt = item.Name;
+  img.style.visibility = 'hidden';
+  let text = null;
+  const slow = setTimeout(() => { text = title(); img.style.display = 'none'; img.before(text); }, 1000);
+  img.addEventListener('load', () => {
+    clearTimeout(slow);
+    if (text) text.remove();
+    img.style.display = '';
+    img.style.visibility = '';
+  });
+  img.addEventListener('error', () => {
+    clearTimeout(slow);
+    if (text) img.remove(); else img.replaceWith(title());
+  });
+  img.src = src;
+  return img;
+}
+
 export function logoSrc(api, item, width = 640) {
   if (item.ImageTags?.Logo) return api.image(item.Id, 'Logo', { width, tag: item.ImageTags.Logo, quality: 100 });
   if (item.ParentLogoItemId && item.ParentLogoImageTag) {

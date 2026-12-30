@@ -3,7 +3,7 @@
 // downloads the new information and images itself. Needs an administrator account in Jellyfin.
 import { h, button, spinner, toast } from './ui.js';
 import { icons } from './icons.js';
-import { ctx } from './context.js';
+import { ctx, canEditMedia } from './context.js';
 
 const KINDS = { Movie: 'Movie', Series: 'Series', BoxSet: 'BoxSet' };
 
@@ -24,6 +24,7 @@ function parseId(text) {
 }
 
 export async function openIdentify(base) {
+  if (!canEditMedia()) return;
   const api = ctx.api;
   // List cards don't carry the provider ids: ask for the full item.
   const item = base.ProviderIds ? base : await api.item(base.Id).catch(() => base);

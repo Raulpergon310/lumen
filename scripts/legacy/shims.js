@@ -153,27 +153,50 @@
   }
 
   // ---------- webOS: the window doesn't scroll ----------
-  // In a webOS app the page itself never scrolls (the app manager fixes the viewport), so #view is the
-  // scrolling box (extra.css) and the app's window.scrollY / scrollTo / scrollBy / 'scroll' are sent
-  // to it. Moves glide for a short moment, as smooth scrolling does in newer browsers.
+  // In a webOS app the page itself never scrolls (the app manager fixes the viewport). #view stays still too
+  // and the page inside it is moved as a layer (extra.css): scrolling a box paints the whole screen again,
+  // some 240 ms per frame on a 2017 TV, and moving a layer about 50. The app's window.scrollY / scrollTo /
+  // scrollBy / 'scroll' are sent here. Rows of cards move the same way.
   if (window.PalmSystem) {
     var view = document.getElementById('view');
-    var glide = null;
-    var moveTo = function (y, smooth) {
-      y = Math.max(0, Math.min(y, view.scrollHeight - view.clientHeight));
-      if (glide) { cancelAnimationFrame(glide); glide = null; }
-      var from = view.scrollTop;
-      if (!smooth || Math.abs(y - from) < 2) { view.scrollTop = y; return; }
-      var start = 0;
-      var step = function (t) {
-        if (!start) start = t;
-        var k = Math.min(1, (t - start) / 220);
-        view.scrollTop = from + (y - from) * (1 - Math.pow(1 - k, 3));
-        glide = k < 1 ? requestAnimationFrame(step) : null;
-      };
-      glide = requestAnimationFrame(step);
+    var ROW = '.row-track, .episodes';
+    var GLIDE = 180;
+    var y = 0;
+    var gliding = null;
+    var place = function (el, x, top, smooth) {
+      el.style.webkitTransition = smooth ? '-webkit-transform ' + GLIDE + 'ms ease-out' : 'none';
+      el.style.webkitTransform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(top) + 'px,0)';
     };
-    var yOf = function () { return view.scrollTop; };
+    var paint = function (smooth) {
+      for (var el = view.firstElementChild; el; el = el.nextElementSibling) {
+        place(el, 0, -y, smooth);
+        // The page's background picture stays put while the page moves over it.
+        var bg = el.querySelector('.detail-backdrop');
+        if (bg) place(bg, 0, y, smooth);
+      }
+    };
+    var maxY = function () {
+      var h = 0;
+      for (var el = view.firstElementChild; el; el = el.nextElementSibling) h = Math.max(h, el.offsetTop + el.offsetHeight);
+      return Math.max(0, h - view.clientHeight);
+    };
+    // Where the page is right now, also half way through a glide.
+    var yOf = function () {
+      var el = gliding && view.firstElementChild;
+      return el ? el.offsetTop - el.getBoundingClientRect().top : y;
+    };
+    // The lazy pictures and the app hear about it once, when the page is in its place.
+    var tell = function () { gliding = null; view.dispatchEvent(new Event('scroll')); };
+    var moveTo = function (to, smooth) {
+      to = Math.round(Math.max(0, Math.min(to, maxY())));
+      if (to === y) return;
+      y = to;
+      clearTimeout(gliding);
+      gliding = setTimeout(tell, smooth ? GLIDE + 20 : 0);
+      paint(smooth);
+    };
+    // Another page: it starts wherever the app says (it scrolls to 0 or to the remembered place next).
+    new MutationObserver(function () { y = Math.min(y, maxY()); paint(false); }).observe(view, { childList: true });
     ['scrollY', 'pageYOffset'].forEach(function (name) {
       try { Object.defineProperty(window, name, { configurable: true, get: yOf }); } catch (e) { /* ignore */ }
     });
@@ -181,26 +204,67 @@
       if (a && typeof a === 'object') { if (a.top !== undefined) moveTo(a.top, a.behavior === 'smooth'); } else moveTo(b || 0, false);
     };
     window.scrollBy = function (a, b) {
-      if (a && typeof a === 'object') moveTo(view.scrollTop + (a.top || 0), a.behavior === 'smooth'); else moveTo(view.scrollTop + (b || 0), false);
+      if (a && typeof a === 'object') moveTo(y + (a.top || 0), a.behavior === 'smooth'); else moveTo(y + (b || 0), false);
     };
-    view.addEventListener('scroll', function () { window.dispatchEvent(new Event('scroll')); });
+    view.addEventListener('scroll', function () {
+      if (view.scrollTop) view.scrollTop = 0;
+      if (view.scrollLeft) view.scrollLeft = 0;
+      window.dispatchEvent(new Event('scroll'));
+    });
+    // The wheel of the Magic Remote.
+    view.addEventListener('wheel', function (e) { if (e.deltaY) moveTo(y + (e.deltaY > 0 ? 300 : -300), true); });
+
+    // Rows: dx to the right.
+    var moveRow = function (row, dx, smooth) {
+      var last = row.lastElementChild;
+      if (!last) return;
+      var from = row.__x || 0;
+      var max = Math.max(0, last.offsetLeft + last.offsetWidth + 78 - row.clientWidth);
+      row.__x = Math.max(0, Math.min(from + dx, max));
+      if (row.__x !== from) { place(row, -row.__x, 0, smooth); setTimeout(function () { view.dispatchEvent(new Event('scroll')); }, smooth ? GLIDE + 20 : 0); }
+    };
+    var scrollBox = EP.scrollBy;
+    EP.scrollBy = function (a, b) {
+      if (!this.matches(ROW)) return scrollBox.call(this, a, b);
+      if (a && typeof a === 'object') moveRow(this, a.left || 0, a.behavior === 'smooth'); else moveRow(this, a || 0, false);
+      return undefined;
+    };
+
+    // Focusing something out of sight makes the browser scroll to it by itself: the app decides that.
+    var focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function () {
+      focus.call(this);
+      if (view.scrollTop) view.scrollTop = 0;
+      if (view.scrollLeft) view.scrollLeft = 0;
+    };
+
     // Shown in the page: the element's box, moved into the visible part of #view.
     EP.scrollIntoView = function (opt) {
       var r = this.getBoundingClientRect();
-      var box = scrollParent(this);
-      if (box && box !== view) {
-        var b = box.getBoundingClientRect();
-        if (r.left < b.left) box.scrollLeft -= b.left - r.left;
-        else if (r.right > b.right) box.scrollLeft += r.right - b.right;
+      var o = opt && typeof opt === 'object' ? opt : {};
+      var smooth = o.behavior === 'smooth';
+      var row = this.closest(ROW);
+      if (row && row !== this) {
+        var pad = 78;
+        var w = window.innerWidth;
+        if (o.inline === 'start' || r.left < pad) moveRow(row, r.left - pad, smooth);
+        else if (r.right > w - pad) moveRow(row, r.right - w + pad, smooth);
+      } else {
+        var box = scrollParent(this);
+        if (box && box !== view) {
+          var b = box.getBoundingClientRect();
+          if (r.left < b.left) box.scrollLeft -= b.left - r.left;
+          else if (r.right > b.right) box.scrollLeft += r.right - b.right;
+        }
       }
       var h = window.innerHeight;
-      var block = opt && typeof opt === 'object' ? opt.block : opt === false ? 'end' : 'start';
-      var top = view.scrollTop;
+      var block = o.block || (opt === false ? 'end' : 'start');
+      var top = yOf();
       var target = block === 'center' ? top + r.top - (h - r.height) / 2
         : block === 'end' ? top + r.bottom - h
           : block === 'nearest' ? (r.top < 0 ? top + r.top : r.bottom > h ? top + r.bottom - h : top)
             : top + r.top;
-      moveTo(target, !!(opt && opt.behavior === 'smooth'));
+      moveTo(target, smooth);
     };
   }
 

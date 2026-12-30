@@ -378,6 +378,8 @@ export class Api {
       if (width) width = width <= 720 ? Math.round(width * 2 / 3) : Math.min(width, 1280);
       quality = Math.min(quality, 80);
     }
+    // LG TVs: posters and thumbs at the pixels they fill; shrinking them is part of what makes moving slow.
+    if (WEBOS && width >= 300 && width <= 720) width = Math.round(width * 2 / 3);
     return this.buildUrl(`/Items/${id}/Images/${type}`, { fillWidth: width, quality, tag, blur });
   }
 

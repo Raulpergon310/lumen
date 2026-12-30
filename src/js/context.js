@@ -7,3 +7,8 @@ export const ctx = {
   play: async () => {},
   refresh: () => {},
 };
+
+// Who may change posters and other images, and identify titles: only these users, whatever device they use.
+// (Jellyfin itself also asks for an administrator.)
+const EDITORS = ['raul'];
+export const canEditMedia = () => EDITORS.includes(String(ctx.user?.Name || '').trim().toLowerCase());

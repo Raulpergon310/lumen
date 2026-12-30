@@ -1,7 +1,7 @@
 import { h, button, emptyState, fmtRuntime } from '../ui.js';
 import { ctx } from '../context.js';
 import { row } from '../cards.js';
-import { backdropSrc, logoSrc, progressOf } from '../media.js';
+import { backdropSrc, logoImage, progressOf } from '../media.js';
 
 const SHOWN_LIBS = new Set(['movies', 'tvshows', 'homevideos', 'mixed', 'boxsets', undefined, null]);
 
@@ -199,12 +199,10 @@ function heroCarousel(items) {
     layers.forEach((l, j) => l.classList.toggle('active', j === index));
     [...dots.children].forEach((d, j) => d.classList.toggle('active', j === index));
     const item = items[index];
-    const logo = logoSrc(api, item);
+    const title = () => h('h1', { class: 'hero-title' }, item.Name);
     const pct = progressOf(item);
     content.replaceChildren(h('div', { class: 'hero-text fade-in' },
-      logo
-        ? h('img', { class: 'hero-logo', src: logo, alt: item.Name })
-        : h('h1', { class: 'hero-title' }, item.Name),
+      logoImage(api, item, 'hero-logo', [420, 150], title) || title(),
       h('div', { class: 'hero-meta' }, metaLine(item)),
       item.Overview ? h('p', { class: 'hero-overview' }, item.Overview) : null,
       h('div', { class: 'actions' },
