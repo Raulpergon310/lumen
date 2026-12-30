@@ -1,6 +1,7 @@
 import { h } from './ui.js';
 import { icons, logo } from './icons.js';
 import { ctx } from './context.js';
+import { unreadNotices } from './notice-log.js';
 
 const HIDDEN_TYPES = new Set(['music', 'books', 'photos', 'playlists', 'livetv', 'musicvideos']);
 let outsideClick = null;
@@ -47,9 +48,11 @@ export function renderNav(nav) {
       h('a', { href: '#/pending', dataset: { path: '/pending', also: '/requests' } }, 'Pendientes')),
     h('div', { class: 'nav-right' },
       h('a', { class: 'icon-btn', href: '#/search', title: 'Buscar', dataset: { path: '/search' }, html: icons.search }),
+      h('a', { class: 'icon-btn bell', href: '#/notices', dataset: { path: '/notices' }, html: icons.bell }),
       h('div', { class: 'avatar-wrap' }, avatar, menu)),
   );
   renderTabbar(nav, libs);
+  lightBell();
   lastPath = null; // a new logo: it lights up again
 }
 
@@ -75,6 +78,17 @@ function renderTabbar(nav, libs) {
     tab('/pending', icons.bookmark, 'Pendientes', '/requests'),
     tab('/search', icons.search, 'Buscar')));
 }
+
+// The bell, lit in the logo's colours while there are notices not read yet.
+function lightBell() {
+  const bell = document.querySelector('#nav .bell');
+  if (!bell) return;
+  const n = unreadNotices();
+  bell.classList.toggle('lit', n > 0);
+  bell.title = n ? `Avisos: ${n} ${n === 1 ? 'nuevo' : 'nuevos'}` : 'Avisos';
+  bell.setAttribute('aria-label', bell.title);
+}
+window.addEventListener('lumen-notices', lightBell);
 
 // How many requests wait for the administrator, on the Pendientes tab.
 let waiting = 0;

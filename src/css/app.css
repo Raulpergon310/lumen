@@ -125,6 +125,14 @@ button, a, input, select, label, .no-drag { -webkit-app-region: no-drag; }
 }
 .icon-btn svg { width: 21px; height: 21px; }
 .icon-btn:hover, .icon-btn.active { background: var(--surface-2); color: var(--text); }
+/* The bell, with the logo's light while there is something new. */
+.bell { position: relative; }
+.bell.lit, .bell.lit:hover, .bell.lit.active { color: #ffc56b; }
+.bell.lit svg { filter: drop-shadow(0 0 5px #ff7a1a); }
+.bell.lit::after {
+  content: ""; position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%;
+  background: #ffc56b; box-shadow: 0 0 6px 1px #ff7a1a;
+}
 .avatar-wrap { position: relative; }
 .avatar {
   width: 34px; height: 34px; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
@@ -1072,6 +1080,18 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
 .notice-text { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 .notice-card .notice-img { flex: none; width: 48px; height: 72px; border-radius: 8px; }
 .notice-card .icon-btn { flex: none; font-size: 22px; line-height: 1; }
+/* The bell's page (js/views/notices.js) */
+.notices .lib-head { align-items: center; }
+.notice-list { max-width: 860px; padding: 0 var(--pad); }
+.notice-row { display: flex; align-items: center; gap: 16px; padding: 12px 14px; margin-bottom: 8px; border-radius: 16px; background: var(--surface); outline: none; }
+a.notice-row:hover, .notice-row:focus-visible { background: var(--surface-2); }
+.notice-row .notice-img { flex: none; width: 48px; height: 72px; border-radius: 8px; }
+.notice-row .notice-icon { display: grid; place-items: center; height: 48px; border-radius: 50%; background: var(--surface-2); color: var(--muted); }
+.notice-row .notice-icon svg { width: 22px; height: 22px; }
+.notice-row.fresh { box-shadow: inset 3px 0 0 #ffc56b; }
+.notice-row.fresh .notice-icon { color: #ffc56b; }
+.notice-when { margin-top: 3px; color: var(--faint); }
+.tv .notice-row:focus { background: rgba(255, 255, 255, 0.2); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
 .req-push { margin-top: 12px; }
 
 /* ---------- phones ---------- */
@@ -1080,7 +1100,7 @@ a.person:hover .person-img { transform: scale(1.05); box-shadow: 0 0 0 3px rgba(
   :root { --pad: 18px; --nav-h: 56px; --bar-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
   /* Sections in a bar at the bottom; on top, only the logo and the account. */
   .nav { justify-content: space-between; }
-  .nav .tabs, .nav-right > .icon-btn { display: none; }
+  .nav .tabs, .nav-right > .icon-btn:not(.bell) { display: none; }
   .menu-item.phone-only { display: flex; }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; height: var(--bar-h); padding: 0 6px env(safe-area-inset-bottom, 0px);

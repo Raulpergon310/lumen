@@ -120,7 +120,7 @@ function privacySetting() {
 
 // Notices inside the app (notices.js), on every device.
 function noticesSetting() {
-  const el = toggle('notices', true, 'Mostrar avisos dentro de la app', 'Lo nuevo y lo que se quita del servidor, recomendaciones y peticiones. Salen arriba a la derecha mientras usas Lumen, nunca encima de lo que estés viendo.');
+  const el = toggle('notices', true, 'Mostrar avisos dentro de la app', 'Lo nuevo y lo que se quita del servidor, recomendaciones y peticiones. Salen arriba a la derecha mientras usas Lumen, nunca encima de lo que estés viendo. Sin esto, se quedan en la campana.');
   const input = el.querySelector('input');
   input.addEventListener('change', () => import('../notices.js').then((m) => m.setNotices(input.checked)));
   return el;

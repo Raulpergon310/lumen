@@ -1,13 +1,14 @@
 // Notices inside Lumen, on every device (LG and Android TVs can't get the browser's own, push.js):
 // new films and episodes, friends' recommendations, requests and their answers. They show one at a time
 // at the top right, never over a film: what arrives meanwhile waits until the player is closed. Something
-// only counts as told once it has really been on screen.
+// only counts as told once it has really been on screen. All of them stay in the bell's list (notice-log.js).
 import { ctx } from './context.js';
 import { h, button, image } from './ui.js';
 import { store, log } from './store.js';
 import { social } from './social.js';
 import { requestBadge } from './nav.js';
 import { posterSrc } from './media.js';
+import { logNotices, readNotices } from './notice-log.js';
 
 const LOOK_MS = 2 * 60 * 1000;
 const NEWS_MS = 6 * 60 * 1000; // new titles: asked less often, it's the NAS that answers
@@ -31,7 +32,11 @@ const ask = (api, query) => api.reqAlt(['/Items', `/Users/${api.userId}/Items`],
 const plainId = (id) => String(id || '').replace(/-/g, '').toLowerCase();
 
 // id: the same thing isn't queued twice. shown: called when it appears on screen.
-function add(n) {
+// parts: what goes in the bell's list, when one card sums up several things.
+function add(n, parts = [n]) {
+  logNotices(parts);
+  if (!enabled() || location.hash.startsWith('#/notices')) { n.shown?.(); return; } // no cards: just the bell
+  n.parts = parts.map((p) => p.id);
   if (showing?.id === n.id || queue.some((q) => q.id === n.id)) return;
   queue.push(n);
   next();
@@ -62,7 +67,7 @@ function show(n) {
   const el = h('div', { class: 'notice-card', role: 'status' },
     n.image ? image(n.image, { cls: 'notice-img' }) : null,
     h('div', { class: 'notice-text' }, h('strong', null, n.title), n.text ? h('div', { class: 'muted small' }, n.text) : null),
-    n.label ? button(n.label, { kind: 'primary', cls: 'small', onclick: () => { close(); location.hash = n.hash; } }) : null,
+    n.label ? button(n.label, { kind: 'primary', cls: 'small', onclick: () => { close(); readNotices(n.parts); location.hash = n.hash; } }) : null,
     h('button', { class: 'icon-btn', title: 'Cerrar', 'aria-label': 'Cerrar aviso', html: '&times;', onclick: close }));
   // Not taken away while it's being pointed at or chosen with the remote.
   const arm = () => {
@@ -82,6 +87,13 @@ function clearAll() {
   clearTimeout(queueTimer);
   showing?.close();
   clearTimeout(queueTimer);
+}
+
+// Looking at the bell's list: the cards that were waiting count as told.
+export function dropCards() {
+  const waiting = queue;
+  clearAll();
+  for (const n of waiting) n.shown?.();
 }
 
 export function stopNotices() {
@@ -112,9 +124,9 @@ export function startNotices() {
       const inbox = await social.inbox(quick).catch(() => null);
       if (inbox && ctx.api === api) {
         requestBadge((inbox.requestsPending || []).length);
-        if (enabled()) await tellInbox(inbox, api);
+        await tellInbox(inbox, api);
       }
-      if (enabled() && ctx.api === api && !ctx.player && Date.now() - lastNews > NEWS_MS) {
+      if (ctx.api === api && !ctx.player && Date.now() - lastNews > NEWS_MS) {
         await tellNews(api, (inbox?.requestsAnswered || []).map((r) => plainId(r.itemId)));
         lastNews = Date.now();
       }
@@ -143,7 +155,7 @@ async function tellInbox(inbox, api) {
       text: asked.length === 1 ? 'Está en Pendientes → Peticiones.' : asked.slice(0, 3).map((r) => `${r.name} (${r.by})`).join(', '),
       label: 'Ver', hash: '#/requests',
       shown: () => store.set(reqKey, later(last, store.get(reqKey, ''))),
-    });
+    }, asked.map((r) => ({ id: `req:${r.id}`, title: `${r.by} te pide ${r.name}`, hash: '#/requests', at: r.at })));
   }
 
   for (const r of inbox.requestsAnswered || []) {
@@ -170,7 +182,7 @@ async function tellInbox(inbox, api) {
         title: gone.length === 1 ? `Se ha quitado ${gone[0].name}` : `Se han quitado ${gone.length} títulos`,
         text: gone.length === 1 ? 'Ya no está en el servidor.' : `${gone.slice(0, 3).map((r) => r.name).join(', ')}${gone.length > 3 ? '…' : ''}`,
         shown: () => store.set(goneKey, later(lastGone, store.get(goneKey, ''))),
-      });
+      }, gone.map((r) => ({ id: `gone:${r.id}:${r.at}`, title: `Se ha quitado ${r.name}${r.year ? ` (${r.year})` : ''}`, text: 'Ya no está en el servidor.', at: r.at })));
     }
   }
 
@@ -190,7 +202,8 @@ async function tellInbox(inbox, api) {
   const item = itemOf(first);
   add(known.length === 1
     ? { id: `rec:${last}`, title: `${first.from.name} te recomienda ${item.Name}`, text: first.note ? `«${first.note}»` : '', image: poster(api, item), label: 'Ver', hash: `#/item/${item.Id}`, shown: seen }
-    : { id: `rec:${last}`, title: `Tienes ${known.length} recomendaciones nuevas`, text: known.slice(0, 3).map((r) => `${itemOf(r).Name} (${r.from.name})`).join(', '), label: 'Ver', hash: '#/pending', shown: seen });
+    : { id: `rec:${last}`, title: `Tienes ${known.length} recomendaciones nuevas`, text: known.slice(0, 3).map((r) => `${itemOf(r).Name} (${r.from.name})`).join(', '), label: 'Ver', hash: '#/pending', shown: seen },
+  known.map((r) => ({ id: `rec:${r.id || `${r.itemId}:${r.from.name}`}`, title: `${r.from.name} te recomienda ${itemOf(r).Name}`, text: r.note ? `«${r.note}»` : '', image: poster(api, itemOf(r)), hash: `#/item/${itemOf(r).Id}`, at: r.at })));
 }
 
 // The title, not its id: a file replaced by a better one gets a new id and isn't news.
@@ -221,14 +234,15 @@ async function tellNews(api, already) {
   }
   const entries = [...groups].map(([id, items]) => {
     const [i] = items;
-    if (i.Type !== 'Episode') return { name: i.Name, title: `Nueva película: ${i.Name}`, text: i.ProductionYear ? String(i.ProductionYear) : '', image: poster(api, i), hash: `#/item/${i.Id}` };
+    const key = `news:${newsKey(i)}:${items.length}`;
+    if (i.Type !== 'Episode') return { id: key, name: i.Name, title: `Nueva película: ${i.Name}`, text: i.ProductionYear ? String(i.ProductionYear) : '', image: poster(api, i), hash: `#/item/${i.Id}` };
     const name = i.SeriesName || i.Name;
     return items.length === 1
-      ? { name, title: `Nuevo episodio de ${name}`, text: [i.ParentIndexNumber != null && i.IndexNumber != null ? `T${i.ParentIndexNumber} · E${i.IndexNumber}` : '', i.Name].filter(Boolean).join(' — '), image: poster(api, i), hash: `#/item/${i.Id}` }
-      : { name, title: `${items.length} episodios nuevos de ${name}`, text: '', image: poster(api, i), hash: `#/item/${id}` };
+      ? { id: key, name, title: `Nuevo episodio de ${name}`, text: [i.ParentIndexNumber != null && i.IndexNumber != null ? `T${i.ParentIndexNumber} · E${i.IndexNumber}` : '', i.Name].filter(Boolean).join(' — '), image: poster(api, i), hash: `#/item/${i.Id}` }
+      : { id: key, name, title: `${items.length} episodios nuevos de ${name}`, text: '', image: poster(api, i), hash: `#/item/${id}` };
   });
   const stamp = newsKey(fresh[0]);
   const shown = () => store.set(key, now);
-  if (entries.length <= 2) entries.forEach((e, n) => add({ ...e, id: `news:${stamp}:${n}`, label: 'Ver', shown: n === entries.length - 1 ? shown : undefined }));
-  else add({ id: `news:${stamp}`, title: `Hay ${entries.length} novedades`, text: `${entries.slice(0, 3).map((e) => e.name).join(', ')}${entries.length > 3 ? '…' : ''}`, label: 'Ver', hash: '#/home', shown });
+  if (entries.length <= 2) entries.forEach((e, n) => add({ ...e, label: 'Ver', shown: n === entries.length - 1 ? shown : undefined }));
+  else add({ id: `news:${stamp}`, title: `Hay ${entries.length} novedades`, text: `${entries.slice(0, 3).map((e) => e.name).join(', ')}${entries.length > 3 ? '…' : ''}`, label: 'Ver', hash: '#/notices', shown }, entries);
 }

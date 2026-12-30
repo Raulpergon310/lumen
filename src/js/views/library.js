@@ -2,15 +2,20 @@ import { h, spinner, emptyState } from '../ui.js';
 import { ctx } from '../context.js';
 import { store } from '../store.js';
 import { posterCard, row } from '../cards.js';
+import { countriesOf } from '../countries.js';
 
 const PAGE = 60;
+// Just which countries each title is from.
+const BARE = { Fields: 'ProductionLocations', EnableImages: false, EnableUserData: false, EnableTotalRecordCount: false };
 const SORTS = [
   ['SortName', 'Ascending', 'Título'],
   ['DateCreated', 'Descending', 'Añadido recientemente'],
   ['PremiereDate,ProductionYear', 'Descending', 'Año de estreno'],
   ['CommunityRating', 'Descending', 'Valoración'],
   ['Random', 'Ascending', 'Aleatorio'],
-];
+  ['Runtime,SortName', 'Ascending', 'Duración: más cortas', 'Movie'],
+  ['Runtime,SortName', 'Descending', 'Duración: más largas', 'Movie'],
+]; // the choice is remembered by position: add new ones at the end. The 4th: only for that kind of library
 const FILTERS = [
   ['', 'Todo'],
   ['IsUnplayed', 'Sin ver'],
@@ -30,6 +35,8 @@ export async function libraryView({ params: [id], query = {} }) {
   const prefs = store.get('libraryPrefs', {})[prefKey] || {};
   let sort = prefs.sort ?? 1;
   let filter = prefs.filter ?? '';
+  let country = prefs.country ?? '';
+  let matches = null; // with a country chosen: the ids of all its titles, already in order
 
   const grid = h('div', { class: 'grid' });
   const holder = h('div', null, grid);
@@ -42,7 +49,7 @@ export async function libraryView({ params: [id], query = {} }) {
 
   const savePrefs = () => {
     const all = store.get('libraryPrefs', {});
-    all[prefKey] = { sort, filter };
+    all[prefKey] = { sort, filter, country };
     store.set('libraryPrefs', all);
   };
 
@@ -53,22 +60,39 @@ export async function libraryView({ params: [id], query = {} }) {
     sentinel.replaceChildren(spinner());
     try {
       const [sortBy, order] = SORTS[sort];
-      const r = await ctx.api.items({
+      const query = {
         ParentId: id,
         IncludeItemTypes: type,
         Recursive: !!type,
         SortBy: sortBy,
         SortOrder: order,
         Filters: filter || undefined,
-        StartIndex: start,
-        Limit: PAGE,
-        EnableTotalRecordCount: true,
         GenreIds: genre,
-        Fields: 'PrimaryImageAspectRatio', // the grid only needs artwork, not overviews
-      });
+      };
+      if (country && !matches) {
+        // The server can't filter by country: a bare list of everything, in order, is sifted here...
+        const all = await ctx.api.items({ ...query, ...BARE });
+        if (gen !== generation) return;
+        matches = all.Items.filter((i) => countriesOf(i).includes(country)).map((i) => i.Id);
+      }
+      let r;
+      if (matches) {
+        // ...and only the titles about to be shown are asked for whole.
+        const ids = matches.slice(start, start + PAGE);
+        const found = ids.length ? (await ctx.api.items({ Ids: ids.join(','), Fields: 'PrimaryImageAspectRatio' })).Items : [];
+        r = { Items: ids.map((i) => found.find((f) => f.Id === i)).filter(Boolean), TotalRecordCount: matches.length };
+      } else {
+        r = await ctx.api.items({
+          ...query,
+          StartIndex: start,
+          Limit: PAGE,
+          EnableTotalRecordCount: true,
+          Fields: 'PrimaryImageAspectRatio', // the grid only needs artwork, not overviews
+        });
+      }
       if (gen !== generation) return;
       total = r.TotalRecordCount ?? (r.Items.length < PAGE ? start + r.Items.length : Infinity);
-      start += r.Items.length;
+      start += matches ? PAGE : r.Items.length;
       count.textContent = isFinite(total) ? `${total} ${total === 1 ? 'título' : 'títulos'}` : '';
       grid.append(...r.Items.map(posterCard));
       if (!grid.children.length) holder.replaceChildren(emptyState('Nada por aquí', 'Prueba con otro filtro.'));
@@ -89,6 +113,7 @@ export async function libraryView({ params: [id], query = {} }) {
     loading = false;
     start = 0;
     total = Infinity;
+    matches = null;
     grid.replaceChildren();
     holder.replaceChildren(grid);
     savePrefs();
@@ -96,7 +121,14 @@ export async function libraryView({ params: [id], query = {} }) {
   }
 
   const sortSelect = h('select', { class: 'select', onchange: (e) => { sort = Number(e.target.value); reset(); } },
-    SORTS.map(([, , label], i) => h('option', { value: i, selected: i === sort }, label)));
+    SORTS.map(([, , label, only], i) => (only && only !== type ? null : h('option', { value: i, selected: i === sort }, label))));
+  const countrySelect = h('select', { class: 'select', 'aria-label': 'País', onchange: (e) => { country = e.target.value; reset(); } });
+  const fillCountries = (list) => {
+    countrySelect.replaceChildren(h('option', { value: '' }, 'Todos los países'),
+      ...list.map((c) => h('option', { value: c, selected: c === country }, c)));
+    countrySelect.hidden = !list.length;
+  };
+  fillCountries(country ? [country] : []);
   const filterPills = h('div', { class: 'pills small' }, FILTERS.map(([value, label]) =>
     h('button', {
       class: `pill ${value === filter ? 'active' : ''}`,
@@ -113,7 +145,7 @@ export async function libraryView({ params: [id], query = {} }) {
       h('div', null,
         genre ? h('a', { class: 'eyebrow-link', href: `#/library/${id}?view=categories` }, `‹ ${view.Name} · Categorías`) : null,
         h('h1', null, genre ? query.name || 'Categoría' : view.Name), count),
-      h('div', { class: 'lib-tools' }, filterPills, sortSelect)),
+      h('div', { class: 'lib-tools' }, filterPills, countrySelect, sortSelect)),
     holder,
     sentinel);
 
@@ -121,9 +153,19 @@ export async function libraryView({ params: [id], query = {} }) {
     if (entries.some((e) => e.isIntersecting)) loadMore();
   }, { rootMargin: '800px' });
   io.observe(sentinel);
-  loadMore();
+  // The countries there are, once the first titles are in.
+  loadMore().then(() => (type === 'Movie' || type === 'Series' ? libraryCountries(id, type, genre) : []))
+    .then((list) => { if (list.length > 1 || country) fillCountries(country && !list.includes(country) ? [country, ...list] : list); })
+    .catch(() => {});
 
   return { node: page, cleanup: () => io.disconnect() };
+}
+
+async function libraryCountries(id, type, genre) {
+  const r = await ctx.api.items({
+    ParentId: id, IncludeItemTypes: type, Recursive: true, GenreIds: genre, ...BARE,
+  });
+  return [...new Set((r.Items || []).flatMap(countriesOf))].sort((a, b) => a.localeCompare(b, 'es'));
 }
 
 function libTabs(id, active) {
