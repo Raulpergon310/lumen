@@ -3,10 +3,15 @@
 // file's audio track, decodes it here (WebAssembly) and plays it through Web Audio, following the
 // video's clock. Nothing is converted on the server, so playback starts as fast as a direct play.
 const AHEAD = 10; // seconds of sound kept scheduled ahead of the picture (rides out short network drops)
-const CACHE = 128 * 1024 * 1024; // of the file, kept in memory by the sound's reader
+const CACHE = 192 * 1024 * 1024; // of the file, kept in memory by the sound's reader
+// The reader drops what was used longest ago, and what is read ahead waits there until it is played: the
+// cache must hold nearly twice the reserve, with room for scenes heavier than the average.
+const RESERVE_BYTES = 80 * 1024 * 1024;
 const RESERVE = 60; // seconds of the file read ahead for the sound (less when the cache can't hold them)
 const NO_DATA = 6000; // ms a connection may go without delivering anything before it is replaced
 const SLOW_WINDOW = 4000; // ms of reading over which a connection's speed is judged
+const SLOW_WINDOW_MAX = 12000;
+const PARKED = 30000; // ms an open connection waits for the reader to carry on with it
 const SILENCE = 10; // seconds without sound while the picture plays: the next best player takes over
 const START_LIMIT = 25000; // ms for the sound to be ready to play
 const HARD_RESYNC = 0.25; // further off than this: start the sound again at the picture's position
@@ -90,7 +95,7 @@ export class SoftAudio {
   // bitrate: of the whole file, in bits per second; tells a choked connection from a merely busy one.
   constructor(video, { url, ordinal = 0, mix = 'standard', bitrate = 0, onError, log = () => {} }) {
     this.byteRate = bitrate / 8;
-    this.reserve = this.byteRate ? Math.max(AHEAD, Math.min(RESERVE, (CACHE * 0.6) / this.byteRate)) : AHEAD;
+    this.reserve = this.byteRate ? Math.max(AHEAD, Math.min(RESERVE, RESERVE_BYTES / this.byteRate)) : AHEAD;
     this.slowWindow = SLOW_WINDOW;
     this.silence = 0;
     this.mix = mix;
@@ -163,10 +168,19 @@ export class SoftAudio {
   // fetch() that gives up on a connection that has stopped delivering, or that is too slow to keep up
   // while others on the same line are fine (it happens after a moment of congestion, and can last
   // minutes). The reader then carries on from the same byte over a new connection.
+  // The reader hangs up after every few MB and asks again from the next byte. Now and then a new
+  // connection is born slow on a perfectly good line, so the open one is kept and carried on with.
   async steadyFetch(url, init = {}) {
+    const from = Number(/^bytes=(\d+)-$/.exec(new Headers(init.headers).get('range') || '')?.[1] ?? NaN);
+    const kept = this.parked;
+    if (kept && kept.pos === from && !init.signal?.aborted) {
+      this.unpark();
+      return this.steadyBody(kept, init.signal);
+    }
     const ac = new AbortController();
+    const hangUp = () => ac.abort();
     if (init.signal?.aborted) ac.abort();
-    else init.signal?.addEventListener('abort', () => ac.abort(), { once: true });
+    else init.signal?.addEventListener('abort', hangUp, { once: true });
     const noAnswer = setTimeout(() => ac.abort(), NO_DATA);
     let res;
     try {
@@ -175,12 +189,26 @@ export class SoftAudio {
       clearTimeout(noAnswer);
     }
     if (!res.body) return res;
-    const reader = res.body.getReader();
+    init.signal?.removeEventListener('abort', hangUp);
+    return this.steadyBody({ res, ac, reader: res.body.getReader(), pos: res.status === 206 ? from : NaN }, init.signal);
+  }
+
+  // conn: { res, ac, reader, pos }; pos is the next byte of the file it will deliver.
+  steadyBody(conn, signal) {
+    const { res, ac, reader } = conn;
+    let reading = false;
+    const leave = () => {
+      if (reading || this.closed || ac.signal.aborted || !(conn.pos >= 0)) ac.abort();
+      else this.park(conn);
+    };
+    if (signal?.aborted) leave();
+    else signal?.addEventListener('abort', leave, { once: true });
     let waited = 0;
     let got = 0;
     const body = new ReadableStream({
       pull: async (out) => {
         let timer;
+        reading = true;
         try {
           const asked = performance.now();
           const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('conexión parada')), NO_DATA); });
@@ -189,13 +217,16 @@ export class SoftAudio {
           // Only the time spent waiting for data counts: with the reserve full, nobody is reading.
           waited += performance.now() - asked;
           got += value.length;
-          if (waited >= this.slowWindow) {
-            const slow = got / (waited / 1000) < this.byteRate * 1.1;
+          conn.pos += value.length;
+          // With next to nothing in hand, just keeping up isn't enough, and there's less time to find out.
+          const dry = this.running && this.readTo - this.video.currentTime < AHEAD;
+          if (waited >= this.slowWindow * (dry ? 0.6 : 1)) {
+            const slow = got / (waited / 1000) < this.byteRate * (dry ? 2 : 1.1);
             waited = 0;
             got = 0;
             if (slow && this.runningShort()) {
               // If the line itself is slow, a new connection won't help: each one is given longer.
-              this.slowWindow = Math.min(32000, this.slowWindow * 2);
+              if (this.running) this.slowWindow = Math.min(SLOW_WINDOW_MAX, this.slowWindow * 2);
               throw new Error('conexión demasiado lenta');
             }
             if (!slow) this.slowWindow = SLOW_WINDOW;
@@ -206,6 +237,7 @@ export class SoftAudio {
           ac.abort();
           throw e;
         } finally {
+          reading = false;
           clearTimeout(timer);
         }
       },
@@ -214,8 +246,21 @@ export class SoftAudio {
     return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
   }
 
+  park(conn) {
+    this.unpark()?.ac.abort();
+    this.parked = conn;
+    this.parkTimer = setTimeout(() => this.unpark()?.ac.abort(), PARKED);
+  }
+
+  unpark() {
+    const conn = this.parked;
+    this.parked = null;
+    clearTimeout(this.parkTimer);
+    return conn;
+  }
+
   runningShort() {
-    return !this.ready || (this.readTo ?? 0) - this.video.currentTime < Math.min(20, this.reserve * 0.6);
+    return !this.ready || (this.readTo ?? 0) - this.video.currentTime < this.reserve * 0.75;
   }
 
   // Reads the file well ahead of the sound being decoded, so that it waits in the reader's cache: the
@@ -283,6 +328,7 @@ export class SoftAudio {
       this.running = true;
       this.finished = false;
       this.readTo = v.currentTime;
+      this.slowWindow = SLOW_WINDOW;
       this.readAhead(gen, v.currentTime);
       // Read once: the browser's estimate wobbles, and applying it anew to each 32 ms piece would leave
       // tiny holes and overlaps between them.
@@ -360,6 +406,7 @@ export class SoftAudio {
     this.halt();
     clearInterval(this.watch);
     clearTimeout(this.startTimer);
+    this.unpark()?.ac.abort();
     for (const off of this.offs || []) off();
     try { this.input?.dispose(); } catch {}
     this.ctx?.close().catch(() => {});
